@@ -1,4 +1,4 @@
-# JavaScript definition hierarchy and hotswap (vaadin/flow#27152, #27441, #27423, #27425)
+# JavaScript definition hierarchy and hotswap (vaadin/flow#27152, #27441, #27423, #27424, #27425)
 
 With vaadin/flow#27152, a JavaScript definition has `@JsDefinition` and
 extends `JsInvokers` or `JsSnippets`. This project checks what hotswap does
@@ -159,6 +159,7 @@ other text) and `src/main/resources/META-INF/resources/frontend/res-format.js`
 | M4 | `ImportResourceJs`, module on the class path | "Run ImportResourceJs.show" | `namespace = "res"` to `"other"`, expression `'other ' + other.format($0)`, then back |
 | M5 | none | "Run ImportDirectJs.show" or "Run ImportParentChildJs.show" | edit `format-v1.js` itself (`'v1('` to `'v1-edited('`), then back |
 | M6 | `ImportDirectJs` | "Run ImportDirectJs.show" | `defaultExport = "format"` to `"default"`, which is refused, then back |
+| M7 | `ImportDirectJs` | "Run ImportDirectJs.show" | `from = "./format-v1.js"` to `"./format-missing.js"`, a file that does not exist (vaadin/flow#27424), then add the file, then back. Dev bundle only, see its own results section |
 
 M2 checks that the import of a parent without `@JsDefinition` reaches the
 definitions that extend it. M4 checks that the hotswap imports the module
@@ -235,6 +236,33 @@ the same path), and the JBR with a changed method signature (see H4).
 
 Run `.vaadin/vaadin-dev shutdown` when done, and remove `.vaadin`, `.agents`
 and `.claude`.
+
+### Results: M7, vaadin/flow#27491 e61dcdf313 (2026-11-30)
+
+A module that can not be found, with the dev bundle (no hot deploy, dev loop
+started without `VAADIN_DEV_DAEMON_OPTS="-Dvaadin.frontend.hotdeploy=true"`).
+This checks fefdeaec8d of the PR: before it, a hotswapped definition whose
+module can not be found counted as carried by the bundle, so nothing was
+logged.
+
+JDK 25, Flow modules of the PR in a private local repository (`MAVEN_ARGS`
+with `maven.repo.local.tail`), daemon jar of the PR through
+`-Dvaadin.dev.daemonJar`. The PR does not have #27425, so the module
+definition cases (`org.vaadin.example.modules` and the rows of
+`MainView` that use them) were taken out for the run.
+
+| Step | Result |
+|---|---|
+| Before | `v1(clicked)` |
+| `from = "./format-missing.js"`, `apply --no-restart` (redefine only) | One `ERROR`: `Leaving the JavaScript of this definition out of the bundle, so calling it fails: - org.vaadin.example.imports.ImportDirectJs (method show): the module './format-missing.js' that it imports with @JsDefinitionImport can not be found, as ...`, then the hotswapper `WARN`: `The JavaScript declared by org.vaadin.example.imports.ImportDirectJs is not the JavaScript the frontend bundle carries. ...`. The button does nothing; the browser console shows `No JavaScript in the bundle for f4c2d3b2...`, as for M1 with the dev bundle |
+| `vaadin-dev restart` | A new dev bundle without the function. The button fails on the server: `IllegalStateException: Cannot call org.vaadin.example.imports.ImportDirectJs.show: the frontend build could not find the module './format-missing.js' ... The build log tells why the module was not found.` |
+| Another redefine (`apply --no-restart`, only the parameter name of `show` changed) | The same `ERROR`, no hotswapper `WARN`: the ids file lists the function as left out, so it counts as carried. The button fails on the server as before |
+| Add `src/main/frontend/format-missing.js` (a copy of `format-v1.js`), plain `apply` | Restarts ("frontend changed (dev bundle rebuild)"), new dev bundle, `v1(clicked)` |
+
+The startup log also has one `ERROR` listing Vaadin component definitions
+(`ChartJs`, `ComboBoxJs`, ...) that "extend neither JsInvokers nor
+JsSnippets": the components of `vaadin.version` 25.4.0-beta2 are older than
+the Flow 25.5 snapshot. Not related to M7.
 
 ## Module definitions (`JsModuleInvokers`, vaadin/flow#27425)
 
