@@ -299,6 +299,15 @@
                 <extra.cases>missing-module</extra.cases>
             </properties>
         </profile>
+        <!-- An npm package that is not declared and not installed
+             (vaadin/flow#27424): MissingPackageView. The build keeps the
+             function, so Vite stops the build -->
+        <profile>
+            <id>missing-package</id>
+            <properties>
+                <extra.cases>missing-package</extra.cases>
+            </properties>
+        </profile>
 
         <!-- Review findings on vaadin/flow#27457 (see the README). Each one
              adds src/<id>/java -->

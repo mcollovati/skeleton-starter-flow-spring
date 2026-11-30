@@ -39,8 +39,8 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions;
  * mvn clean -Pit,missing-module verify -pl app
  * </pre>
  *
- * Today the build stops in Vite, so nothing here runs. The {@code u*} tests
- * also run against development mode
+ * Without vaadin/flow#27424 the build stops in Vite, so nothing here runs.
+ * The {@code u*} tests also run against development mode
  * ({@code mvn spring-boot:run -Pmissing-module -pl app}, then
  * {@code mvn -Pit,missing-module failsafe:integration-test -pl app '-Dit.test=MissingModuleIT#u*'}).
  */
@@ -60,7 +60,10 @@ class MissingModuleIT {
     /** The modules of the reached definitions that can not be resolved. */
     private static final List<String> MISSING = List.of(
             "acme-does-not-exist.js", "acme-child-missing.js",
-            "acme-not-installed-package", "acme-page-missing.js");
+            "acme-page-missing.js");
+
+    /** An npm package that is installed but not declared: kept (U6). */
+    private static final String UNDECLARED_PACKAGE = "@lit/reactive-element";
 
     private static Playwright playwright;
     private static Browser browser;
@@ -185,9 +188,9 @@ class MissingModuleIT {
     }
 
     @Test
-    void u6_npmPackageNotInstalledThrows() {
+    void u6_installedButUndeclaredPackageWorks() {
         click("u6");
-        assertThrewOnServer("u6", 1, "acme-not-installed-package");
+        assertThat(result("u6")).hasText("value function");
         assertNoConsoleErrors();
     }
 
@@ -208,14 +211,19 @@ class MissingModuleIT {
             assertTrue(stats.contains(module), module + " not in " + STATS);
             assertTrue(ids.contains(module), module + " not in " + IDS);
         }
+        assertFalse(unresolvedSection(stats, "jsDefinitionUnresolvedImports")
+                .contains(UNDECLARED_PACKAGE),
+                UNDECLARED_PACKAGE + " is listed as unresolved in " + STATS);
+        assertFalse(unresolvedSection(ids, "unresolvedImports")
+                .contains(UNDECLARED_PACKAGE),
+                UNDECLARED_PACKAGE + " is listed as unresolved in " + IDS);
     }
 
     @Test
     void bundleDoesNotNameTheCause() throws IOException {
         for (String text : Stream.concat(MISSING.stream(),
                 Stream.of("acme-unreached-missing", "MissingModuleJs",
-                        "ChildMissingJs", "MissingPackageJs",
-                        "PageMissingJs"))
+                        "ChildMissingJs", "PageMissingJs"))
                 .toList()) {
             assertFalse(buildContains(text), text + " is in the bundle");
         }
@@ -236,6 +244,17 @@ class MissingModuleIT {
                         && line.contains("Missing"))
                 .toList();
         assertEquals(List.of(), advice, "lines in " + SERVER_LOG);
+    }
+
+    // The JSON object under the given key, up to its closing brace; the map
+    // holds only strings, so it has no nested braces
+    private static String unresolvedSection(String json, String key) {
+        int start = json.indexOf("\"" + key + "\"");
+        if (start < 0) {
+            return "";
+        }
+        int end = json.indexOf('}', start);
+        return end < 0 ? json.substring(start) : json.substring(start, end);
     }
 
     private static boolean buildContains(String text) throws IOException {

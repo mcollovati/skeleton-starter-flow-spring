@@ -17,13 +17,14 @@ import com.vaadin.flow.router.Route;
 /**
  * Definitions that import modules the build can not resolve
  * (vaadin/flow#27424). Added by the {@code missing-module} profile only,
- * because today such a module stops the Vite build. {@code MissingModuleIT}
- * checks each row.
+ * because without #27424 such a module stops the Vite build.
+ * {@code MissingModuleIT} checks each row.
  * <p>
- * What #27424 asks for: the build leaves the functions out and logs the full
- * reason, the bundle says nothing about the cause, and calling such a method
- * throws on the server, every time. Methods with resolved imports, inherited
- * ones too, still work.
+ * What #27424 asks for: the build leaves out the functions that import a
+ * {@code ./} file that is not found and logs the full reason, the bundle says
+ * nothing about the cause, and calling such a method throws on the server,
+ * every time. Methods with resolved imports, inherited ones too, still work.
+ * An npm package that the project does not declare is kept (U6).
  * <p>
  * Each row has a box (the element the JavaScript runs on), a button and a
  * result. When the call throws on the server, the result shows
@@ -76,13 +77,19 @@ public class MissingModuleView extends Div {
         PendingJavaScriptResult childCall(String text);
     }
 
-    /** U6: an npm package that is not installed. */
+    /**
+     * U6: an npm package that the project does not declare, but that is
+     * installed as a dependency of {@code lit}. The build must keep the
+     * function (and say so only at DEBUG level). An undeclared package that is
+     * not installed is in the {@code missing-package} profile, as it stops the
+     * build.
+     */
     @JsDefinition
-    @JsDefinitionImport(from = "acme-not-installed-package", exports = "run")
-    public interface MissingPackageJs extends JsInvokers {
+    @JsDefinitionImport(from = "@lit/reactive-element", exports = "ReactiveElement")
+    public interface UndeclaredPackageJs extends JsInvokers {
 
-        @JsExpression("return run($0);")
-        PendingJavaScriptResult call(String text);
+        @JsExpression("return typeof ReactiveElement;")
+        PendingJavaScriptResult type();
     }
 
     /** U7: called through {@code Page.executeJs}. */
@@ -129,7 +136,7 @@ public class MissingModuleView extends Div {
                 .then(String.class, value -> result.setText("value " + value),
                         error -> result.setText("browser error: " + error)));
         row("u6", (box, result) -> box.getElement()
-                .executeJs(MissingPackageJs.class).call("six")
+                .executeJs(UndeclaredPackageJs.class).type()
                 .then(String.class, value -> result.setText("value " + value),
                         error -> result.setText("browser error: " + error)));
         row("u7", (box, result) -> UI.getCurrent().getPage()

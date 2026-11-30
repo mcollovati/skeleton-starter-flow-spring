@@ -510,15 +510,16 @@ the call throws on the server, the view catches the exception and shows
 | U3 | `MissingModuleJs.call()` returns `PendingJavaScriptResult` | throws at the call, not as a failed result in the browser |
 | U4 | `MissingModuleJs.focus()`, no `@JsExpression`: its function imports the modules of the interface too | throws |
 | U5 | `ChildMissingJs` extends `ResolvedParent` (imports `./app-format.js`) and imports `./acme-child-missing.js` | inherited `parentFormatted()` gives `{five}`, own `childCall()` throws |
-| U6 | `MissingPackageJs` imports the npm package `acme-not-installed-package` | throws |
+| U6 | `UndeclaredPackageJs` imports `@lit/reactive-element`, which the project does not declare but which is installed as a dependency of `lit` | kept: `value function`, no ERROR in the build log (since #27491 0ef5e484cc; before, U6 was a package that is not installed, now in the `missing-package` profile) |
 | U7 | `Page.executeJs(PageMissingJs.class)`, imports `./acme-page-missing.js` | throws |
 | U8 | `UnreachedMissingJs`: no route uses it | not in a production bundle; in development mode it must not break the others |
 
 `MissingModuleIT` also checks, in production mode only:
 
 - `buildRecordsUnresolvedModules`: `stats.json` and
-  `vaadin-js-definition-ids.json` name the four unresolved modules of the
-  reached definitions.
+  `vaadin-js-definition-ids.json` name the three unresolved modules of the
+  reached definitions, and do not list `@lit/reactive-element` (U6) as
+  unresolved.
 - `bundleDoesNotNameTheCause`: no file in `VAADIN/build` names the modules
   or the Java interfaces.
 - `serverLogDoesNotAdviseUses`: the check of #27078 does not tell to add
@@ -550,6 +551,19 @@ Not in the IT, to check by hand after the fix:
   does not carry", or every build runs Vite again.
 - Add `app/src/main/frontend/acme-does-not-exist.js` (with a default
   export): the next build runs Vite again, and U1 works.
+
+An npm package that the project does not declare and that is not installed
+is in a profile of its own, as it stops the build. The `missing-package`
+profile adds `MissingPackageView` (`/missing-package`), with a definition
+that imports `acme-not-installed-package`. The build keeps the function, as
+the package could be installed as a dependency of another one, and logs the
+reason only at DEBUG level. So Vite stops the build, and with `-X` the log
+has a line that names the Java interface:
+
+```
+rm -rf app/src/main/bundles
+mvn clean -Pmissing-package package -DskipTests -pl app
+```
 
 ### Results (2026-11-28, main nightly 25.5-20261128.033951, before #27424)
 
@@ -603,6 +617,35 @@ took the nightly.) All cases fail, as expected:
 `MissingModuleIT` first used `Pattern.quote`. Playwright runs the pattern as
 a JavaScript regular expression, which has no `\Q...\E`, so the test failed
 on correct messages. Now it escapes the module by hand.
+
+### Results (2026-11-30, PR vaadin/flow#27491 0ef5e484cc)
+
+0ef5e484cc fixes the four comments of the review
+(https://github.com/vaadin/flow/pull/27491#pullrequestreview-6108165232).
+With it, U6 changed to the installed package and the package that is not
+installed moved to the `missing-package` profile.
+
+- `mvn clean -Pit,missing-module verify -pl app`: `MissingModuleIT` 11 of
+  11 (U6 gives `value function`). The whole run: 68 tests, 1 failure (I13,
+  on purpose), 2 skipped.
+- The build logs one `ERROR` for each interface and module, once, naming
+  the methods: `Leaving the JavaScript of the methods call, focus, show of
+  ...MissingModuleView$MissingModuleJs out of the bundle, so calling them
+  fails: the module './acme-does-not-exist.js' ...`. Three lines in all.
+  Nothing is logged at INFO or above for U6.
+- Development mode: `MissingModuleIT#u*` 8 of 8; the dev bundle builds.
+  Only calls of interfaces with `@JsDefinitionImport` look at the ids file
+  now.
+- `-Pmissing-package`: Vite stops the build with `Rolldown failed to
+  resolve import "acme-not-installed-package" from
+  ".../generated/vaadin-js-definitions.js"`, then the plugin logs `To
+  diagnose the issue, please re-run Maven with the -X option`. With `-X`,
+  one line names the interface: `[DEBUG] The module
+  'acme-not-installed-package' that ...MissingPackageJs imports with
+  @JsDefinitionImport for the method call of ...MissingPackageJs names the
+  npm package 'acme-not-installed-package', which is not a dependency of
+  the project. Keeping the JavaScript, ...`. Showing such lines when the
+  build fails is vaadin/flow#27505.
 
 ## Module definitions (`JsModuleInvokers`, vaadin/flow#27425)
 
