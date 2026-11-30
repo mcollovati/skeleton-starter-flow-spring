@@ -647,6 +647,40 @@ installed moved to the `missing-package` profile.
   the project. Keeping the JavaScript, ...`. Showing such lines when the
   build fails is vaadin/flow#27505.
 
+### Results (2026-11-30, PR vaadin/flow#27491 f800d5ad47)
+
+The ERROR output of the build, after two comments on the PR: lines logged
+twice (https://github.com/vaadin/flow/pull/27491#issuecomment-7275114761)
+and one entry for each kind of message, with clearer text for a misplaced
+import (https://github.com/vaadin/flow/pull/27491#issuecomment-7275746915,
+https://github.com/vaadin/flow/pull/27491#issuecomment-7275822449).
+`-Pmissing-module` builds all the cases of the branch, so it also has the
+definitions that are wrong on purpose (#27423/#27457 in `AppImports`,
+#27441 in `shorthand`).
+
+- 0ef5e484cc: 21 `ERROR` lines, 12 different ones. The 9 lines of the
+  wrong definitions and of `ImportOnClass` came twice, once from the bundle
+  check (`BundleValidationUtil.jsDefinitionsChanged`) and once from the
+  task. Main does the same.
+- 86eaa576f6: 12 `ERROR` lines, each once.
+- f800d5ad47: 2 `ERROR` entries:
+
+  ```
+  [ERROR] Leaving the JavaScript of these definitions out of the bundle, so calling them fails:
+   - org.vaadin.example.imports.AppImports$ArgumentNameJs: declares '$0' in @JsDefinitionImport(from = "./app-format.js"), ...
+   - ... (the other AppImports cases)
+   - org.vaadin.example.missingmodule.MissingModuleView$ChildMissingJs (method childCall): the module './acme-child-missing.js' that it imports with @JsDefinitionImport can not be found, as ...
+   - org.vaadin.example.missingmodule.MissingModuleView$MissingModuleJs (methods call, focus, show): the module './acme-does-not-exist.js' ...
+   - org.vaadin.example.missingmodule.MissingModuleView$PageMissingJs (method shout): the module './acme-page-missing.js' ...
+   - org.vaadin.example.shorthand.MixedInJs: declares no JavaScript to run for blur. ...
+   - org.vaadin.example.shorthand.ShorthandSnippetsJs: declares no JavaScript to run for focus. ...
+  [ERROR] Ignoring @JsDefinitionImport on this class, as the annotation works only on interfaces. Put it on the interface whose methods use the imported names: a definition that extends JsInvokers, or an interface it extends.
+   - org.vaadin.example.imports.AppImports$ImportOnClass
+  ```
+
+  11 items, sorted by class name. The ITs were not run again: the change is
+  only in what is logged.
+
 ## Module definitions (`JsModuleInvokers`, vaadin/flow#27425)
 
 vaadin/flow#27425 adds `JsModuleInvokers` and `Page.executeModuleJs`: a
