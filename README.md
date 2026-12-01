@@ -699,7 +699,8 @@ mode cases start the application on port 8080, which must be free. The
 script installs the add-on with `clean` for each case, and installs it again
 without profiles at the end.
 
-2026-12-01, PR vaadin/flow#27568 7bfe375fed: 17 of 17 pass.
+2026-12-01, PR vaadin/flow#27568 7bfe375fed: 17 of 17 pass. The same on
+PR vaadin/flow#27493 3a42700f96, which has #27568 from `main`.
 
 The results below are from before #27568. Then U0, U6 and U8 were in the
 `missing-module` profile too, and `MissingModuleIT` checked every row in the
@@ -947,6 +948,50 @@ this is not new, but `JsModuleInvokers` says that calls run "in the order of
 the calls". Code that resets an element and then calls `initLazy` loses the
 `initLazy` work. F1 first had such a reset in the view. Now the IT resets
 the box between clicks.
+
+### Results (2026-12-01, vaadin/flow#27493 3a42700f96)
+
+The PR now has `main` with vaadin/flow#27568 merged in, so a missing `./`
+module stops the build.
+
+- Production: `ModuleCallsIT` 28 of 28. M13 passes now: the chunk registers
+  `Frontend/app-module-noext` (fix 3a42700f96). The chunks register
+  `Frontend/app-format.js`, `Frontend/app-module.js`,
+  `Frontend/app-module-noext`, `Frontend/app-module-other.js`,
+  `Frontend/app-module-query.js?v=2`, `Frontend/app-module-shared.js`,
+  `Frontend/app-module-side.js`,
+  `Frontend/generated/jar-resources/acme-module.js` and `lit`. The build
+  logs one `ERROR` that lists the refused definitions (R1-R5 and the refused
+  import cases), and F2 logs the #27078 error for `UnreachedModuleJs`, as
+  before.
+- Development mode: 24 pass, 4 skipped (production only), no failures.
+- U9 (`module-missing`): the build stops before Vite with
+  `Can not find the module that this JavaScript definition imports:` and
+  `ModuleMissingView$MissingModuleJs (method initLazy): the module
+  './acme-module-does-not-exist.js' that it imports with @JsDefinitionImport
+  can not be found`. Before #27568 it stopped in Vite, without the Java
+  name.
+- `scripts/27568-cases.sh` (see above): 17 of 17 pass.
+
+Production without `optimizeBundle` (`-Dvaadin.devmode.optimizeBundle=false`
+on every `app` build), where the build looks at the whole class path:
+
+- `ModuleCallsIT`: 23 of 28 pass, all the order rows among them. There are
+  no route chunks: `generated-flow-imports.js` registers every module when
+  the application starts, also `Frontend/app-module-other.js` and
+  `Frontend/app-module-unreached.js`. So the 5 tests that expect
+  reachability fail, as expected:
+  - `m1_moduleOfAnotherViewIsNotLoaded`: the module of `/module-other` is
+    registered.
+  - `f1_...`, `f2_definitionNoRouteReaches`: the call runs in order
+    (`init after:ready`) instead of late (`after:missing`).
+  - `f2_serverLogNamesTheDefinition`: `UnreachedModuleJs` is in the bundle,
+    so the #27078 error is not logged.
+  - `build_registersReachedModulesOnly`: `app-module-unreached` is in the
+    bundle.
+- C1 (`-Pimport-on-class`), C2 (add-on installed with `-Pimport-on-class`)
+  and J1 (add-on installed with `-Pmissing-jar-module`): the build stops,
+  as in development mode, with the same messages as C3, C4 and J2.
 
 Not covered yet: hotswap of a module file (Vite HMR) and of a definition
 (dev loop), and a dev bundle rebuild after a definition is added to a
