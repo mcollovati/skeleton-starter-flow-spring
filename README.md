@@ -249,8 +249,10 @@ application definitions are in `AppImports`, and the application module is
 | X5 | `format` from two modules | refused in Java |
 | X6 | bad import (`namespace = "class"`) on a parent interface that is not a definition | refused in Java, the message names the parent |
 
-`AppImports.ImportOnClass` is a class with the annotation. It is not used
-anywhere; the build only logs an error for it.
+`AppImports.ImportOnClass` was a class with the annotation. It is not used
+anywhere; the build only logged an error for it. Since vaadin/flow#27568 it
+stops the build, so it moved to the `import-on-class` profile, see
+[A module missing from an add-on jar, and `@JsDefinitionImport` on a class](#a-module-missing-from-an-add-on-jar-and-jsdefinitionimport-on-a-class-2026-12-01-pr-vaadinflow27568-6dab81793e).
 
 `ImportIT` checks each row, that the modules are loaded on the first call
 and once (I1, I3 and I8 make three calls through two definitions that
@@ -609,9 +611,57 @@ repository; Vaadin 25.4.0-beta3 with Flow 25.5-SNAPSHOT.
   (method call)`. So, as for a missing `@JsModule` file, a broken definition
   that no view uses stops development mode for every view.
 
-Not covered: hotswap of a definition with a missing module (the
-`JsDefinitionHotswapper` change). The hotswap cases of #27491 are on the
-branch `repro/js-definition-hierarchy-hotswap`.
+The hotswap of a definition with a missing module (the
+`JsDefinitionHotswapper` change) is case M7 on the branch
+`repro/js-definition-hierarchy-hotswap`.
+
+### A module missing from an add-on jar, and `@JsDefinitionImport` on a class (2026-12-01, PR vaadin/flow#27568 6dab81793e)
+
+Two add-on profiles, each with an app profile of the same name:
+
+- Add-on `missing-jar-module` adds `com.acme.addon.BrokenBox`. Its
+  definition `BrokenBoxJs` imports `./acme-format.js` (in the jar) and
+  `./acme-broken-missing.js` (not in the jar). App `missing-jar-module` adds
+  `MissingJarModuleView` (`/missing-jar-module`), which uses it.
+- `@JsDefinitionImport` on a class. Since 59874a7dce of the PR this stops
+  the build too, rather than an `ERROR` line in the log, so
+  `AppImports.ImportOnClass` moved out of the default build to the app
+  profile `import-on-class` (`org.vaadin.example.importonclass.ImportOnClass`).
+  The add-on profile `import-on-class` adds `com.acme.addon.MisplacedImport`.
+  Nothing uses either class.
+
+Install the add-on with `clean` each time: without it, files and classes
+of an earlier profile stay in `addon/target/classes` and end up in the jar.
+
+```
+rm -rf app/src/main/bundles
+mvn clean install -DskipTests -Pmissing-jar-module -pl addon
+mvn clean -Pit verify -pl app                                    # J1
+mvn clean -Pmissing-jar-module package -DskipTests -pl app       # J2
+mvn clean spring-boot:run -pl app                                # J3
+mvn clean -Pimport-on-class package -DskipTests -pl app          # C1
+mvn clean install -DskipTests -Pimport-on-class -pl addon
+mvn clean package -DskipTests -pl app                            # C2
+mvn clean install -DskipTests -pl addon                          # back to normal
+```
+
+| Case | Result |
+| --- | --- |
+| J1: add-on with `BrokenBox`, no route uses it, production | Builds. 57 tests, only I13 fails (on purpose); `BrokenBox` is not in the bundle |
+| J2: `/missing-jar-module` uses `BrokenBox` | The build stops before Vite: `Can not find the module that this JavaScript definition imports: - com.acme.addon.BrokenBox$BrokenBoxJs (method show): the module './acme-broken-missing.js' that it imports with @JsDefinitionImport can not be found, as no file 'acme-broken-missing.js' is in META-INF/frontend or META-INF/resources/frontend of the class path, ...` |
+| J2 with `acme-broken-missing.js` added to `addon/src/main/resources/META-INF/frontend` | Builds; the generated file imports `jar-resources/acme-broken-missing.js` |
+| J3: add-on with `BrokenBox`, no route uses it, development mode | The dev bundle build stops, every page shows the error for `BrokenBox$BrokenBoxJs`, as for U8 |
+| C1: `ImportOnClass` in the app, not used | The build stops: `Can not use @JsDefinitionImport on this class, as the annotation works only on interfaces. ... - org.vaadin.example.importonclass.ImportOnClass` |
+| C2: `MisplacedImport` in the add-on, not used, production | The build stops with the same message for `com.acme.addon.MisplacedImport` |
+
+**C2 is not like J1.** A definition with a missing module stops a production
+build only when a route reaches it, so an application that does not use the
+broken part of an add-on still builds. A class with `@JsDefinitionImport`
+stops the build of every application that has the jar, also when nothing
+uses the class: `findMisplacedImports` looks at every annotated class of the
+class finder, without the reachability filter that production uses for the
+definitions. The PR description says "a broken add-on ... now stops the
+build of every application that uses it", which is not true for this case.
 
 The results below are from before #27568. Then U0, U6 and U8 were in the
 `missing-module` profile too, and `MissingModuleIT` checked every row in the

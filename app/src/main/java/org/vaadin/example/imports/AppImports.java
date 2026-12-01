@@ -154,11 +154,6 @@ public final class AppImports {
     public interface InheritedBadImportJs extends BadImportParent {
     }
 
-    /**
-     * On a class the annotation does nothing: the build logs an error and goes
-     * on ("Ignoring @JsDefinitionImport on ...ImportOnClass").
-     */
-    @JsDefinitionImport(from = "./app-format.js", defaultExport = "format")
-    public static class ImportOnClass {
-    }
+    // ImportOnClass (the annotation on a class) moved to the import-on-class
+    // profile: since vaadin/flow#27568 it stops the build
 }

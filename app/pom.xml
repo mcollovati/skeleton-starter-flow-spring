@@ -299,6 +299,23 @@
                 <extra.cases>missing-module</extra.cases>
             </properties>
         </profile>
+        <!-- ImportOnClass, a class with @JsDefinitionImport that nothing uses.
+             Since vaadin/flow#27568 the build stops on it -->
+        <profile>
+            <id>import-on-class</id>
+            <properties>
+                <extra.cases>import-on-class</extra.cases>
+            </properties>
+        </profile>
+        <!-- A route that uses BrokenBox of the add-on, whose module is not in
+             the jar (vaadin/flow#27568): MissingJarModuleView. Install the
+             add-on with the profile of the same name. The build stops -->
+        <profile>
+            <id>missing-jar-module</id>
+            <properties>
+                <extra.cases>missing-jar-module</extra.cases>
+            </properties>
+        </profile>
         <!-- What must still build with vaadin/flow#27568: a resolved import,
              an installed npm package that is not declared, and an unreached
              definition whose module does not exist (production only):
