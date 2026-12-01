@@ -686,13 +686,15 @@ Install Flow with the PR first, then from the project root:
 ```
 scripts/27568-cases.sh                       # all cases
 scripts/27568-cases.sh --list                # the case names and what each checks
-scripts/27568-cases.sh jar-used class-in-app # some cases
+scripts/27568-cases.sh addon-missing-module-used class-in-app # some cases
+scripts/27568-cases.sh -v addon-missing-module-used           # also show the Maven output while it runs
 ```
 
 Set `MVN` for another Maven, and `MAVEN_ARGS` (Maven 3.9 or later) for more
 flags, for example a private local repository
 (`MAVEN_ARGS="-Dmaven.repo.local=/tmp/m2 -Dmaven.repo.local.tail=$HOME/.m2"`).
-The output of each case is in `target/cases/<case>.log`. The development
+The output of each case is in `target/cases/<case>.log`; the script prints
+the path after each case. The development
 mode cases start the application on port 8080, which must be free. The
 script installs the add-on with `clean` for each case, and installs it again
 without profiles at the end.

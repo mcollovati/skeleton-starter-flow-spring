@@ -7,7 +7,8 @@
 #
 #   scripts/27568-cases.sh            # all cases
 #   scripts/27568-cases.sh --list     # the case names
-#   scripts/27568-cases.sh jar-used class-in-app
+#   scripts/27568-cases.sh addon-missing-module-used class-in-app
+#   scripts/27568-cases.sh -v addon-missing-module-used  # also show the Maven output
 #
 # Uses only Maven, grep and curl. Set MVN to use another Maven, and
 # MAVEN_ARGS (Maven 3.9+) for extra flags, for example a private local
@@ -36,6 +37,7 @@ BUILD=app/target/classes/META-INF/VAADIN/webapp/VAADIN/build
 # Files a case adds, removed again on exit
 TEMP_FILES=()
 DEV_PID=
+TAIL_PID=
 
 ALL_CASES=(
     unreached-missing
@@ -44,16 +46,16 @@ ALL_CASES=(
     missing-module-fixed
     module-missing
     missing-package
-    jar-unused
-    jar-used
-    jar-fixed
+    addon-missing-module-unused
+    addon-missing-module-used
+    addon-missing-module-added
     class-in-app
     class-in-app-reached
     class-in-addon-unused
     class-in-addon-reached
     dev-missing-module
     dev-unreached-missing
-    dev-jar-unused
+    dev-addon-missing-module-unused
     dev-class-in-app
 )
 
@@ -64,16 +66,16 @@ declare -A DESCRIPTION=(
     [missing-module-fixed]="after the missing files are added, the build passes"
     [module-missing]="U9: the module of a JsModuleInvokers definition is missing"
     [missing-package]="an npm package that is not installed: Vite stops the build (no change)"
-    [jar-unused]="J1: the add-on has BrokenBox, no route uses it: the production build passes"
-    [jar-used]="J2: a route uses BrokenBox, whose module is not in the jar: the build stops"
-    [jar-fixed]="J2 with the module added to the jar: the build passes"
+    [addon-missing-module-unused]="J1: the add-on has BrokenBox, no route uses it: the production build passes"
+    [addon-missing-module-used]="J2: a route uses BrokenBox, whose module is not in the jar: the build stops"
+    [addon-missing-module-added]="J2 with the module added to the jar: the build passes"
     [class-in-app]="C1: @JsDefinitionImport on an unused class of the application: the production build passes"
     [class-in-app-reached]="C3: a route uses an application class with @JsDefinitionImport: the build stops"
     [class-in-addon-unused]="C2: @JsDefinitionImport on an unused add-on class: the production build passes"
     [class-in-addon-reached]="C4: a route uses the add-on class with @JsDefinitionImport: the build stops"
     [dev-missing-module]="development mode, missing-module: every page shows the error"
     [dev-unreached-missing]="development mode, unreached U8: every page shows the error"
-    [dev-jar-unused]="J3: development mode, BrokenBox not used: every page shows the error"
+    [dev-addon-missing-module-unused]="J3: development mode, BrokenBox not used: every page shows the error"
     [dev-class-in-app]="C5: development mode, unused application class with @JsDefinitionImport: every page shows the error"
 )
 
@@ -82,6 +84,9 @@ FAILED=()
 
 cleanup() {
     stop_dev
+    if [[ -n $TAIL_PID ]]; then
+        kill "$TAIL_PID" 2>/dev/null
+    fi
     if ((${#TEMP_FILES[@]})); then
         rm -f "${TEMP_FILES[@]}"
     fi
@@ -311,7 +316,7 @@ case_missing-package() {
     expect_in_log 'Rolldown failed to resolve import "acme-not-installed-package"'
 }
 
-case_jar-unused() {
+case_addon-missing-module-unused() {
     install_addon -Pmissing-jar-module
     fresh_bundle
     mvn_log clean package -DskipTests -pl app
@@ -320,7 +325,7 @@ case_jar-unused() {
     expect_not_in_bundle "acme-broken-missing" "BrokenBox"
 }
 
-case_jar-used() {
+case_addon-missing-module-used() {
     install_addon -Pmissing-jar-module
     fresh_bundle
     mvn_log clean -Pmissing-jar-module package -DskipTests -pl app
@@ -331,7 +336,7 @@ case_jar-used() {
         "is in META-INF/frontend or META-INF/resources/frontend of the class path"
 }
 
-case_jar-fixed() {
+case_addon-missing-module-added() {
     add_temp_file "$ADDON_FRONTEND/acme-broken-missing.js" \
         'export const paint = (element, text) => { element.textContent = `painted ${text}`; };'
     install_addon -Pmissing-jar-module
@@ -393,7 +398,7 @@ case_dev-unreached-missing() {
     stop_dev
 }
 
-case_dev-jar-unused() {
+case_dev-addon-missing-module-unused() {
     install_addon -Pmissing-jar-module
     start_dev && expect_dev_error_page \
         'com.acme.addon.BrokenBox$BrokenBoxJs (method show)'
@@ -409,12 +414,25 @@ case_dev-class-in-app() {
 
 # --- Main ------------------------------------------------------------------
 
-if [[ ${1:-} == --list || ${1:-} == -h || ${1:-} == --help ]]; then
-    for name in "${ALL_CASES[@]}"; do
-        printf '%-24s %s\n' "$name" "${DESCRIPTION[$name]}"
-    done
-    exit 0
-fi
+VERBOSE=0
+while [[ ${1:-} == -* ]]; do
+    case $1 in
+    --list | -h | --help)
+        for name in "${ALL_CASES[@]}"; do
+            printf '%-33s %s\n' "$name" "${DESCRIPTION[$name]}"
+        done
+        exit 0
+        ;;
+    -v | --verbose)
+        VERBOSE=1
+        ;;
+    *)
+        echo "Unknown option: $1 (use -v, --list)" >&2
+        exit 2
+        ;;
+    esac
+    shift
+done
 
 CASES=("$@")
 ((${#CASES[@]})) || CASES=("${ALL_CASES[@]}")
@@ -435,17 +453,30 @@ for name in "${CASES[@]}"; do
     LOG="$LOGS/$name.log"
     : >"$LOG"
     PROBLEMS=()
-    printf '%-24s ... ' "$name"
-    "case_$name"
+    if ((VERBOSE)); then
+        # Shows the log while the case runs, then the result under it
+        printf '\n===== %s: %s\n' "$name" "${DESCRIPTION[$name]}"
+        tail -n +1 -f "$LOG" &
+        TAIL_PID=$!
+        "case_$name"
+        sleep 1
+        kill "$TAIL_PID" 2>/dev/null
+        wait "$TAIL_PID" 2>/dev/null
+        TAIL_PID=
+        printf '===== %-33s ... ' "$name"
+    else
+        printf '%-33s ... ' "$name"
+        "case_$name"
+    fi
     if ((${#PROBLEMS[@]})); then
         echo "FAIL"
         printf '    - %s\n' "${PROBLEMS[@]}"
-        echo "    log: $LOG"
         FAILED+=("$name")
     else
         echo "ok"
         PASSED+=("$name")
     fi
+    echo "    log: $LOG"
 done
 
 printf '\nRestoring the add-on without profiles ... '
