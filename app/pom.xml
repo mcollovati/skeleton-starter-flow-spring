@@ -281,8 +281,8 @@
         </profile>
 
         <!-- A module definition whose module does not exist
-             (vaadin/flow#27425 with #27424): ModuleMissingView and
-             ModuleMissingIT. Needs Flow with vaadin/flow#27425 -->
+             (vaadin/flow#27425 with #27424): ModuleMissingView. Since
+             vaadin/flow#27568 the build stops on it -->
         <profile>
             <id>module-missing</id>
             <properties>
@@ -291,12 +291,22 @@
         </profile>
 
         <!-- Reached definitions that import modules that do not exist
-             (vaadin/flow#27424): MissingModuleView and MissingModuleIT.
-             Kept out of the default build, which they stop today -->
+             (vaadin/flow#27424): MissingModuleView. Since vaadin/flow#27568
+             the build stops on them -->
         <profile>
             <id>missing-module</id>
             <properties>
                 <extra.cases>missing-module</extra.cases>
+            </properties>
+        </profile>
+        <!-- What must still build with vaadin/flow#27568: a resolved import,
+             an installed npm package that is not declared, and an unreached
+             definition whose module does not exist (production only):
+             UnreachedMissingView and UnreachedMissingIT -->
+        <profile>
+            <id>unreached-missing</id>
+            <properties>
+                <extra.cases>unreached-missing</extra.cases>
             </properties>
         </profile>
         <!-- An npm package that is not declared and not installed

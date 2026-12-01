@@ -15,32 +15,25 @@ import com.vaadin.flow.js.JsInvokers;
 import com.vaadin.flow.router.Route;
 
 /**
- * Definitions that import modules the build can not resolve
- * (vaadin/flow#27424). Added by the {@code missing-module} profile only,
- * because without #27424 such a module stops the Vite build.
- * {@code MissingModuleIT} checks each row.
+ * Reached definitions that import {@code ./} files that do not exist. Added by
+ * the {@code missing-module} profile only, because such a module stops the
+ * build.
  * <p>
- * What #27424 asks for: the build leaves out the functions that import a
- * {@code ./} file that is not found and logs the full reason, the bundle says
- * nothing about the cause, and calling such a method throws on the server,
- * every time. Methods with resolved imports, inherited ones too, still work.
- * An npm package that the project does not declare is kept (U6).
+ * With vaadin/flow#27568 the build stops before Vite, with one error that
+ * names each interface, its methods and the module: {@code MissingModuleJs}
+ * (methods call, focus, show), {@code ChildMissingJs} (method childCall only,
+ * as {@code parentFormatted} inherits a resolved import) and
+ * {@code PageMissingJs} (method shout). Before, with vaadin/flow#27491, the
+ * build passed, the functions were left out, and each call threw on the
+ * server. The cases that must still build (U0, U6, U8) are in the
+ * {@code unreached-missing} profile.
  * <p>
- * Each row has a box (the element the JavaScript runs on), a button and a
- * result. When the call throws on the server, the result shows
- * {@code failed <n>: <exception>}, where n counts the failed calls.
+ * The rows stay, so that the calls can be checked by hand after the missing
+ * files are added: each row has a box, a button and a result. When a call
+ * throws on the server, the result shows {@code failed <n>: <exception>}.
  */
 @Route("missing-module")
 public class MissingModuleView extends Div {
-
-    /** U0: resolved, next to the unresolved ones. */
-    @JsDefinition
-    @JsDefinitionImport(from = "./app-format.js", defaultExport = "format")
-    public interface ResolvedJs extends JsInvokers {
-
-        @JsExpression("this.textContent = format($0);")
-        void show(String text);
-    }
 
     /**
      * U1-U4: a file of the project that does not exist. U4 is the method
@@ -77,21 +70,6 @@ public class MissingModuleView extends Div {
         PendingJavaScriptResult childCall(String text);
     }
 
-    /**
-     * U6: an npm package that the project does not declare, but that is
-     * installed as a dependency of {@code lit}. The build must keep the
-     * function (and say so only at DEBUG level). An undeclared package that is
-     * not installed is in the {@code missing-package} profile, as it stops the
-     * build.
-     */
-    @JsDefinition
-    @JsDefinitionImport(from = "@lit/reactive-element", exports = "ReactiveElement")
-    public interface UndeclaredPackageJs extends JsInvokers {
-
-        @JsExpression("return typeof ReactiveElement;")
-        PendingJavaScriptResult type();
-    }
-
     /** U7: called through {@code Page.executeJs}. */
     @JsDefinition
     @JsDefinitionImport(from = "./acme-page-missing.js", exports = "shout")
@@ -101,22 +79,7 @@ public class MissingModuleView extends Div {
         PendingJavaScriptResult shout(String text);
     }
 
-    /**
-     * U8: no route uses it. Left out of a production bundle anyway; in
-     * development mode every definition is in the generated file, so it must
-     * not break the others.
-     */
-    @JsDefinition
-    @JsDefinitionImport(from = "./acme-unreached-missing.js", defaultExport = "missing")
-    public interface UnreachedMissingJs extends JsInvokers {
-
-        @JsExpression("return missing($0);")
-        PendingJavaScriptResult call(String text);
-    }
-
     public MissingModuleView() {
-        row("u0", (box, result) -> box.getElement()
-                .executeJs(ResolvedJs.class).show("zero"));
         row("u1", (box, result) -> box.getElement()
                 .executeJs(MissingModuleJs.class).show("one"));
         row("u3", (box, result) -> box.getElement()
@@ -133,10 +96,6 @@ public class MissingModuleView extends Div {
                         error -> result.setText("browser error: " + error)));
         row("u5-child", (box, result) -> box.getElement()
                 .executeJs(ChildMissingJs.class).childCall("five")
-                .then(String.class, value -> result.setText("value " + value),
-                        error -> result.setText("browser error: " + error)));
-        row("u6", (box, result) -> box.getElement()
-                .executeJs(UndeclaredPackageJs.class).type()
                 .then(String.class, value -> result.setText("value " + value),
                         error -> result.setText("browser error: " + error)));
         row("u7", (box, result) -> UI.getCurrent().getPage()

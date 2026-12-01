@@ -1,4 +1,4 @@
-# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425)
+# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568)
 
 This branch is `repro/addon-csp-fallback-layer1` plus two add-on classes
 (`com.acme.addon.UnusedDefinition`, `com.acme.addon.ReflectedJs`), a view and
@@ -491,66 +491,68 @@ I13 fails on purpose. The same with `name-clash`, `rebuild-query` and
 
 ## Modules the build can not resolve (vaadin/flow#27424)
 
-vaadin/flow#27424 asks that a module of `@JsDefinitionImport` that the
-build can not resolve does not stop the build. The functions of that
-definition are left out of the bundle, the build log has the full reason,
-the bundle says nothing about the cause, and a call of such a method throws
-on the server. Methods with resolved imports still work, inherited ones too.
+vaadin/flow#27424 first asked that a module of `@JsDefinitionImport` that
+the build can not resolve does not stop the build: vaadin/flow#27491 left
+the functions out of the bundle, and a call of such a method threw on the
+server. vaadin/flow#27568 (fixes vaadin/flow#27554) changes that before any
+release: a `./` file (of the project or of a jar) that can not be found now
+stops the build, in production and in development mode, as a missing
+`@JsModule` file does. The check runs before Vite, so the error names the
+Java interface, its methods and the module. An npm package is still kept
+when in doubt (U6). The results before #27568 are kept below.
 
-The `missing-module` profile adds `MissingModuleView` (`/missing-module`)
-and runs `MissingModuleIT`. Each row has a box, a button and a result. When
-the call throws on the server, the view catches the exception and shows
-`failed <n>: <exception>`, where n counts the failed calls.
+The cases are now in two profiles. The rows of the table keep their names.
 
-| Row | Case | Expected |
-| --- | --- | --- |
-| U0 | `ResolvedJs` imports `./app-format.js`, next to the broken ones | `{zero}`; the rest of the bundle works |
-| U1 | `MissingModuleJs.show()` imports `./acme-does-not-exist.js` (project file that does not exist) | throws on the server, the message names the module; nothing reaches the browser |
-| U2 | U1 called twice | throws both times |
-| U3 | `MissingModuleJs.call()` returns `PendingJavaScriptResult` | throws at the call, not as a failed result in the browser |
-| U4 | `MissingModuleJs.focus()`, no `@JsExpression`: its function imports the modules of the interface too | throws |
-| U5 | `ChildMissingJs` extends `ResolvedParent` (imports `./app-format.js`) and imports `./acme-child-missing.js` | inherited `parentFormatted()` gives `{five}`, own `childCall()` throws |
-| U6 | `UndeclaredPackageJs` imports `@lit/reactive-element`, which the project does not declare but which is installed as a dependency of `lit` | kept: `value function`, no ERROR in the build log (since #27491 0ef5e484cc; before, U6 was a package that is not installed, now in the `missing-package` profile) |
-| U7 | `Page.executeJs(PageMissingJs.class)`, imports `./acme-page-missing.js` | throws |
-| U8 | `UnreachedMissingJs`: no route uses it | not in a production bundle; in development mode it must not break the others |
+| Row | Case | Profile | Expected since #27568 |
+| --- | --- | --- | --- |
+| U0 | `ResolvedJs` imports `./app-format.js` | `unreached-missing` | `{zero}` |
+| U1-U4 | `MissingModuleJs` (`show`, `call` with `PendingJavaScriptResult`, `focus` without `@JsExpression`) imports `./acme-does-not-exist.js` | `missing-module` | the build stops; the error names `MissingModuleJs (methods call, focus, show)` |
+| U5 | `ChildMissingJs` extends `ResolvedParent` (imports `./app-format.js`) and imports `./acme-child-missing.js` | `missing-module` | the build stops; only `(method childCall)` is named, not the inherited `parentFormatted` |
+| U6 | `UndeclaredPackageJs` imports `@lit/reactive-element`, which the project does not declare but which is installed as a dependency of `lit` | `unreached-missing` | kept: `value function` |
+| U7 | `Page.executeJs(PageMissingJs.class)`, imports `./acme-page-missing.js` | `missing-module` | the build stops; `PageMissingJs (method shout)` |
+| U8 | `UnreachedMissing.UnreachedMissingJs` imports `./acme-unreached-missing.js`; no route uses it | `unreached-missing` | production: the build passes, the definition is not in the bundle. Development: every definition is rendered, so the dev bundle build stops |
+| U9 | a module definition (`JsModuleInvokers`) whose module does not exist | `module-missing` | the build stops; `ModuleMissingView$MissingModuleJs (method initLazy)`, see [Module definitions](#module-definitions-jsmoduleinvokers-vaadinflow27425) |
 
-`MissingModuleIT` also checks, in production mode only:
-
-- `buildRecordsUnresolvedModules`: `stats.json` and
-  `vaadin-js-definition-ids.json` name the three unresolved modules of the
-  reached definitions, and do not list `@lit/reactive-element` (U6) as
-  unresolved.
-- `bundleDoesNotNameTheCause`: no file in `VAADIN/build` names the modules
-  or the Java interfaces.
-- `serverLogDoesNotAdviseUses`: the check of #27078 does not tell to add
-  `@Uses(...)` for these definitions. The definition is reached; the module
-  is what is missing.
-
-The message of the exception is not fixed by the issue. The IT only checks
-that it names the module.
+`UnreachedMissingIT` (profile `unreached-missing`, production mode only)
+checks U0, U6, that U8 is not in the bundle, and that neither
+`vaadin-js-definition-ids.json` nor `stats.json` has the list of left-out
+functions (`unresolvedImports`, `jsDefinitionUnresolvedImports`) that
+#27568 removed.
 
 ```
 rm -rf app/src/main/bundles
 mvn install -DskipTests -pl addon
-mvn clean -Pit,missing-module verify -pl app
+mvn clean -Pit,unreached-missing verify -pl app
 ```
 
-Development mode:
+`missing-module` has no IT, since the build stops. Check by hand:
+
+```
+rm -rf app/src/main/bundles
+mvn clean -Pmissing-module package -DskipTests -pl app
+```
+
+- The build fails before Vite with `Can not find the modules that these
+  JavaScript definitions import:` and one item for each interface, with
+  its methods and the module.
+- Build `unreached-missing` first (it saves `app/src/main/bundles/prod.bundle`),
+  then `missing-module` twice without removing the bundle: the bundle check
+  must ask for a build both times, so the build fails again rather than
+  logging `A production mode bundle build is not needed`.
+- Add `acme-does-not-exist.js` (default export), `acme-child-missing.js`
+  (export `child`) and `acme-page-missing.js` (export `shout`) to
+  `app/src/main/frontend`: the build passes. Remove them afterwards.
+
+Development mode (dev bundle):
 
 ```
 rm -rf app/src/main/bundles
 mvn clean spring-boot:run -Pmissing-module -pl app
-mvn -Pit,missing-module failsafe:integration-test -pl app '-Dit.test=MissingModuleIT#u*'
 ```
 
-Not in the IT, to check by hand after the fix:
-
-- A second `mvn clean -Pmissing-module package -DskipTests -pl app` with
-  nothing changed logs `A production mode bundle build is not needed`. The
-  functions that are left out must not count as "JavaScript that the bundle
-  does not carry", or every build runs Vite again.
-- Add `app/src/main/frontend/acme-does-not-exist.js` (with a default
-  export): the next build runs Vite again, and U1 works.
+The application starts, but every page shows `The Vite dev server failed
+to start: ...ExecutionFailedException: Can not find the modules ...`, with
+the same items. The same happens with `-Punreached-missing`, for U8.
 
 An npm package that the project does not declare and that is not installed
 is in a profile of its own, as it stops the build. The `missing-package`
@@ -558,12 +560,62 @@ profile adds `MissingPackageView` (`/missing-package`), with a definition
 that imports `acme-not-installed-package`. The build keeps the function, as
 the package could be installed as a dependency of another one, and logs the
 reason only at DEBUG level. So Vite stops the build, and with `-X` the log
-has a line that names the Java interface:
+has a line that names the Java interface. #27568 does not change this:
 
 ```
 rm -rf app/src/main/bundles
 mvn clean -Pmissing-package package -DskipTests -pl app
 ```
+
+### Results (2026-12-01, PR vaadin/flow#27568 8b2fee3130)
+
+All as expected. Flow from the PR branch, installed in a private local
+repository; Vaadin 25.4.0-beta3 with Flow 25.5-SNAPSHOT.
+
+- `-Pit,unreached-missing verify`: 61 tests, 1 failure (I13, on purpose),
+  2 skipped. `UnreachedMissingIT` 4 of 4. No `Can not find` in the build
+  log.
+- `-Pmissing-module package`: the build fails before Vite.
+
+  ```
+  [ERROR] ... Could not execute build-frontend goal: Can not find the modules that these JavaScript definitions import:
+   - org.vaadin.example.missingmodule.MissingModuleView$ChildMissingJs (method childCall): the module './acme-child-missing.js' that it imports with @JsDefinitionImport can not be found, as no file 'acme-child-missing.js' is in META-INF/frontend or META-INF/resources/frontend of the class path, and neither it nor a file with one of the extensions .mjs, .js, .mts, .ts, .jsx, .tsx, .json or an index file of a folder of that name is in the frontend folder '.../app/src/main/frontend'
+   - org.vaadin.example.missingmodule.MissingModuleView$MissingModuleJs (methods call, focus, show): the module './acme-does-not-exist.js' ...
+   - org.vaadin.example.missingmodule.MissingModuleView$PageMissingJs (method shout): the module './acme-page-missing.js' ...
+  ```
+
+  The list is logged once by the task (Maven prints the exception message
+  again in its summary). The other `ERROR` entries of the branch (the
+  definitions that are wrong on purpose, `ImportOnClass`) come before it,
+  as before.
+- With the saved bundle of `unreached-missing`, two `-Pmissing-module`
+  builds in a row both log `Detected JavaScript that the bundle does not
+  carry, declared by: ...ChildMissingJs, ...MissingModuleJs,
+  ...PageMissingJs` and `A production mode bundle build is needed`, then
+  fail with the same list. The bundle check does not log the list itself.
+- With the three files added, the build logs the same detection, runs Vite
+  and passes. `vaadin-js-definitions.js` imports all three files.
+- `-Pmodule-missing package` (U9): fails before Vite with `Can not find the
+  module that this JavaScript definition imports:` and
+  `...ModuleMissingView$MissingModuleJs (method initLazy): the module
+  './acme-module-does-not-exist.js' ...`.
+- `-Pmissing-package package`: unchanged, Vite stops with `Rolldown failed
+  to resolve import "acme-not-installed-package"`.
+- Development mode, `-Punreached-missing` and `-Pmissing-module`: the
+  application starts, `DevModeStartupListener` logs `Could not initialize
+  dev mode handler. One of the node tasks failed` with the list, and every
+  page shows it after `The Vite dev server failed to start:`. With
+  `unreached-missing` the only item is `UnreachedMissing$UnreachedMissingJs
+  (method call)`. So, as for a missing `@JsModule` file, a broken definition
+  that no view uses stops development mode for every view.
+
+Not covered: hotswap of a definition with a missing module (the
+`JsDefinitionHotswapper` change). The hotswap cases of #27491 are on the
+branch `repro/js-definition-hierarchy-hotswap`.
+
+The results below are from before #27568. Then U0, U6 and U8 were in the
+`missing-module` profile too, and `MissingModuleIT` checked every row in the
+browser (removed with #27568, as the build stops).
 
 ### Results (2026-11-28, main nightly 25.5-20261128.033951, before #27424)
 
@@ -740,15 +792,18 @@ bundle registers modules (`jsDefinitionModules`) and does not have
 `app-module-unreached`.
 
 The profile `module-missing` adds `/module-missing` (`ModuleMissingView`,
-row U9): a reached module definition whose module does not exist. The chunk
-must not import it statically; with vaadin/flow#27424 the call throws on the
-server. `ModuleMissingIT` checks both.
+row U9): a reached module definition whose module does not exist. Since
+vaadin/flow#27568 the build stops before Vite and names
+`ModuleMissingView$MissingModuleJs (method initLazy)` and the module, so
+there is no IT. Before, `ModuleMissingIT` checked that the chunk did not
+import the module statically and that the call threw on the server; it was
+removed with #27568.
 
 ```
 rm -rf app/src/main/bundles
 mvn install -DskipTests -Pmodule-invokers -pl addon
 mvn clean -Pit,module-invokers verify -pl app -Dit.test=ModuleCallsIT
-mvn clean -Pit,module-missing verify -pl app -Dit.test=ModuleMissingIT
+mvn clean -Pmodule-missing package -DskipTests -pl app
 ```
 
 Development mode (with this app it uses a dev bundle, not the Vite server):
