@@ -12,7 +12,14 @@
 
     <properties>
         <java.version>21</java.version>
-        <vaadin.version>25.4.0-beta4</vaadin.version>
+        <vaadin.version>25.5-SNAPSHOT</vaadin.version>
+        <!-- Flow of vaadin/flow#27471. Install the PR branch first, see
+             README.md. flow-bom is imported before vaadin-bom, so this
+             version wins. -->
+        <flow.version>25.5-SNAPSHOT</flow.version>
+        <!-- The security configuration to run, as a Spring profile. See the
+             table in README.md. Change it with -Dcsp.case=<name>. -->
+        <csp.case>vaadin-only</csp.case>
     </properties>
 
     <parent>
@@ -68,6 +75,13 @@
         <dependencies>
             <dependency>
                 <groupId>com.vaadin</groupId>
+                <artifactId>flow-bom</artifactId>
+                <version>${flow.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.vaadin</groupId>
                 <artifactId>vaadin-bom</artifactId>
                 <version>${vaadin.version}</version>
                 <type>pom</type>
@@ -79,8 +93,7 @@
     <dependencies>
         <dependency>
             <groupId>com.vaadin</groupId>
-            <!-- Replace artifactId with vaadin-core to use only free components -->
-            <artifactId>vaadin</artifactId>
+            <artifactId>vaadin-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.vaadin</groupId>
@@ -88,7 +101,7 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-validation</artifactId>
+            <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
             <groupId>com.vaadin</groupId>
@@ -97,17 +110,13 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-devtools</artifactId>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>com.vaadin</groupId>
-            <artifactId>browserless-test-spring</artifactId>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.64.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -118,11 +127,18 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- Used by spring-boot:run and by spring-boot:start of
+                         the it profile -->
+                    <profiles>${csp.case}</profiles>
+                </configuration>
             </plugin>
             <plugin>
+                <!-- flow-maven-plugin instead of vaadin-maven-plugin, so that
+                     the bundle is built with the Flow of the PR -->
                 <groupId>com.vaadin</groupId>
-                <artifactId>vaadin-maven-plugin</artifactId>
-                <version>${vaadin.version}</version>
+                <artifactId>flow-maven-plugin</artifactId>
+                <version>${flow.version}</version>
                 <executions>
                     <execution>
                         <goals>
@@ -137,11 +153,23 @@
     <profiles>
         <profile>
             <id>it</id>
+            <properties>
+                <!-- JMX port of the started application; change it with
+                     -Dit.jmxPort when 9001 is taken -->
+                <it.jmxPort>9001</it.jmxPort>
+                <it.port>8080</it.port>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
                         <groupId>org.springframework.boot</groupId>
                         <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <jmxPort>${it.jmxPort}</jmxPort>
+                            <arguments>
+                                <argument>--server.port=${it.port}</argument>
+                            </arguments>
+                        </configuration>
                         <executions>
                             <execution>
                                 <id>start-spring-boot</id>
@@ -175,11 +203,14 @@
                         <configuration>
                             <trimStackTrace>false</trimStackTrace>
                             <enableAssertions>true</enableAssertions>
+                            <systemPropertyVariables>
+                                <csp.case>${csp.case}</csp.case>
+                                <it.port>${it.port}</it.port>
+                            </systemPropertyVariables>
                         </configuration>
                     </plugin>
                 </plugins>
             </build>
         </profile>
-
     </profiles>
 </project>
