@@ -250,9 +250,10 @@ application definitions are in `AppImports`, and the application module is
 | X6 | bad import (`namespace = "class"`) on a parent interface that is not a definition | refused in Java, the message names the parent |
 
 `AppImports.ImportOnClass` was a class with the annotation. It is not used
-anywhere; the build only logged an error for it. Since vaadin/flow#27568 it
-stops the build, so it moved to the `import-on-class` profile, see
-[A module missing from an add-on jar, and `@JsDefinitionImport` on a class](#a-module-missing-from-an-add-on-jar-and-jsdefinitionimport-on-a-class-2026-12-01-pr-vaadinflow27568-6dab81793e).
+anywhere; the build only logged an error for it. With vaadin/flow#27568 such
+a class stops the build (in production only when a route reaches it), so it
+moved to the `import-on-class` profile, see
+[A module missing from an add-on jar, and `@JsDefinitionImport` on a class](#a-module-missing-from-an-add-on-jar-and-jsdefinitionimport-on-a-class-2026-12-01-pr-vaadinflow27568).
 
 `ImportIT` checks each row, that the modules are loaded on the first call
 and once (I1, I3 and I8 make three calls through two definitions that
@@ -615,53 +616,88 @@ The hotswap of a definition with a missing module (the
 `JsDefinitionHotswapper` change) is case M7 on the branch
 `repro/js-definition-hierarchy-hotswap`.
 
-### A module missing from an add-on jar, and `@JsDefinitionImport` on a class (2026-12-01, PR vaadin/flow#27568 6dab81793e)
+### A module missing from an add-on jar, and `@JsDefinitionImport` on a class (2026-12-01, PR vaadin/flow#27568)
 
-Two add-on profiles, each with an app profile of the same name:
+Add-on profiles, each used with app profiles:
 
 - Add-on `missing-jar-module` adds `com.acme.addon.BrokenBox`. Its
   definition `BrokenBoxJs` imports `./acme-format.js` (in the jar) and
   `./acme-broken-missing.js` (not in the jar). App `missing-jar-module` adds
   `MissingJarModuleView` (`/missing-jar-module`), which uses it.
 - `@JsDefinitionImport` on a class. Since 59874a7dce of the PR this stops
-  the build too, rather than an `ERROR` line in the log, so
+  the build, rather than an `ERROR` line in the log, so
   `AppImports.ImportOnClass` moved out of the default build to the app
-  profile `import-on-class` (`org.vaadin.example.importonclass.ImportOnClass`).
-  The add-on profile `import-on-class` adds `com.acme.addon.MisplacedImport`.
-  Nothing uses either class.
+  profile `import-on-class` (`org.vaadin.example.importonclass.ImportOnClass`,
+  not used). App `import-on-class-reached` adds a route that uses
+  `ReachedImportOnClass`. The add-on profile `import-on-class` adds
+  `com.acme.addon.MisplacedImport`, which the app profile
+  `addon-import-on-class-reached` uses.
 
 Install the add-on with `clean` each time: without it, files and classes
 of an earlier profile stay in `addon/target/classes` and end up in the jar.
+`scripts/27568-cases.sh` runs all of these (see
+[Running the cases with a script](#running-the-cases-with-a-script)).
 
 ```
 rm -rf app/src/main/bundles
 mvn clean install -DskipTests -Pmissing-jar-module -pl addon
-mvn clean -Pit verify -pl app                                    # J1
-mvn clean -Pmissing-jar-module package -DskipTests -pl app       # J2
-mvn clean spring-boot:run -pl app                                # J3
-mvn clean -Pimport-on-class package -DskipTests -pl app          # C1
+mvn clean -Pit verify -pl app                                          # J1
+mvn clean -Pmissing-jar-module package -DskipTests -pl app             # J2
+mvn clean spring-boot:run -pl app                                      # J3
+mvn clean install -DskipTests -pl addon
+mvn clean -Pimport-on-class package -DskipTests -pl app                # C1
+mvn clean -Pimport-on-class-reached package -DskipTests -pl app        # C3
+mvn clean spring-boot:run -Pimport-on-class -pl app                    # C5
 mvn clean install -DskipTests -Pimport-on-class -pl addon
-mvn clean package -DskipTests -pl app                            # C2
-mvn clean install -DskipTests -pl addon                          # back to normal
+mvn clean package -DskipTests -pl app                                  # C2
+mvn clean -Paddon-import-on-class-reached package -DskipTests -pl app  # C4
+mvn clean install -DskipTests -pl addon                                # back to normal
 ```
+
+Results on 7bfe375fed (with f3a32ff7f8, which checks only the reached
+classes in an optimized production build):
 
 | Case | Result |
 | --- | --- |
-| J1: add-on with `BrokenBox`, no route uses it, production | Builds. 57 tests, only I13 fails (on purpose); `BrokenBox` is not in the bundle |
+| J1: add-on with `BrokenBox`, no route uses it, production | Builds. `BrokenBox` is not in the bundle (with the ITs on 6dab81793e: 57 tests, only I13 fails, on purpose) |
 | J2: `/missing-jar-module` uses `BrokenBox` | The build stops before Vite: `Can not find the module that this JavaScript definition imports: - com.acme.addon.BrokenBox$BrokenBoxJs (method show): the module './acme-broken-missing.js' that it imports with @JsDefinitionImport can not be found, as no file 'acme-broken-missing.js' is in META-INF/frontend or META-INF/resources/frontend of the class path, ...` |
 | J2 with `acme-broken-missing.js` added to `addon/src/main/resources/META-INF/frontend` | Builds; the generated file imports `jar-resources/acme-broken-missing.js` |
 | J3: add-on with `BrokenBox`, no route uses it, development mode | The dev bundle build stops, every page shows the error for `BrokenBox$BrokenBoxJs`, as for U8 |
-| C1: `ImportOnClass` in the app, not used | The build stops: `Can not use @JsDefinitionImport on this class, as the annotation works only on interfaces. ... - org.vaadin.example.importonclass.ImportOnClass` |
-| C2: `MisplacedImport` in the add-on, not used, production | The build stops with the same message for `com.acme.addon.MisplacedImport` |
+| C1: `ImportOnClass` in the app, not used, production | Builds, nothing logged about it |
+| C2: `MisplacedImport` in the add-on, not used, production | Builds, nothing logged about it |
+| C3: a route uses `ReachedImportOnClass` | The build stops: `Can not use @JsDefinitionImport on this class, as the annotation works only on interfaces. ... - org.vaadin.example.importonclassreached.ReachedImportOnClass` |
+| C4: a route uses `MisplacedImport` of the add-on | The build stops with the same message for `com.acme.addon.MisplacedImport` |
+| C5: `ImportOnClass` not used, development mode | The dev bundle build stops, every page shows the message for `ImportOnClass`, as for J3 |
 
-**C2 is not like J1.** A definition with a missing module stops a production
-build only when a route reaches it, so an application that does not use the
-broken part of an add-on still builds. A class with `@JsDefinitionImport`
-stops the build of every application that has the jar, also when nothing
-uses the class: `findMisplacedImports` looks at every annotated class of the
-class finder, without the reachability filter that production uses for the
-definitions. The PR description says "a broken add-on ... now stops the
-build of every application that uses it", which is not true for this case.
+On 6dab81793e, C1 and C2 stopped the build too: `findMisplacedImports`
+looked at every annotated class, without the reachability filter that
+production uses for the definitions. So an unused add-on class stopped the
+build of every application that had the jar. Reported in
+https://github.com/vaadin/flow/pull/27568#issuecomment-7307083193, fixed in
+f3a32ff7f8.
+
+### Running the cases with a script
+
+`scripts/27568-cases.sh` runs every case of this section and checks its
+result: whether the build passes or fails, and the lines that the log or the
+error page must (or must not) have. It uses only Maven, `grep` and `curl`.
+Install Flow with the PR first, then from the project root:
+
+```
+scripts/27568-cases.sh                       # all cases
+scripts/27568-cases.sh --list                # the case names and what each checks
+scripts/27568-cases.sh jar-used class-in-app # some cases
+```
+
+Set `MVN` for another Maven, and `MAVEN_ARGS` (Maven 3.9 or later) for more
+flags, for example a private local repository
+(`MAVEN_ARGS="-Dmaven.repo.local=/tmp/m2 -Dmaven.repo.local.tail=$HOME/.m2"`).
+The output of each case is in `target/cases/<case>.log`. The development
+mode cases start the application on port 8080, which must be free. The
+script installs the add-on with `clean` for each case, and installs it again
+without profiles at the end.
+
+2026-12-01, PR vaadin/flow#27568 7bfe375fed: 17 of 17 pass.
 
 The results below are from before #27568. Then U0, U6 and U8 were in the
 `missing-module` profile too, and `MissingModuleIT` checked every row in the

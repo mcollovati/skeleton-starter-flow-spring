@@ -299,12 +299,30 @@
                 <extra.cases>missing-module</extra.cases>
             </properties>
         </profile>
-        <!-- ImportOnClass, a class with @JsDefinitionImport that nothing uses.
-             Since vaadin/flow#27568 the build stops on it -->
+        <!-- ImportOnClass, a class with @JsDefinitionImport that nothing uses
+             (vaadin/flow#27568): a production build passes, development
+             mode stops -->
         <profile>
             <id>import-on-class</id>
             <properties>
                 <extra.cases>import-on-class</extra.cases>
+            </properties>
+        </profile>
+        <!-- ReachedImportOnClass, a class with @JsDefinitionImport that a
+             route uses (vaadin/flow#27568): the build stops -->
+        <profile>
+            <id>import-on-class-reached</id>
+            <properties>
+                <extra.cases>import-on-class-reached</extra.cases>
+            </properties>
+        </profile>
+        <!-- A route that uses MisplacedImport of the add-on, a class with
+             @JsDefinitionImport (vaadin/flow#27568). Install the add-on with
+             its import-on-class profile. The build stops -->
+        <profile>
+            <id>addon-import-on-class-reached</id>
+            <properties>
+                <extra.cases>addon-import-on-class-reached</extra.cases>
             </properties>
         </profile>
         <!-- A route that uses BrokenBox of the add-on, whose module is not in
