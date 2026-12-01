@@ -13,7 +13,7 @@ import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
 /**
  * Spring Security without a Content Security Policy. Spring Security creates
  * no nonce, so Vaadin creates its own and sends its own policy (production
- * mode only). This is the behaviour before the PR.
+ * mode only). (Same as with no Spring Security at all.)
  */
 @Configuration
 @EnableWebSecurity

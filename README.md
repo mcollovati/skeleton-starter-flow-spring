@@ -19,7 +19,7 @@ pick the case with `-Dcsp.case=<name>`.
 
 | `csp.case` | Configuration class | What it configures |
 |---|---|---|
-| `vaadin-only` (default) | `VaadinOnlySecurity` | Spring Security without a policy. Vaadin sends its own policy (production mode only), as before the PR. |
+| `vaadin-only` (default) | `VaadinOnlySecurity` | Spring Security without a policy. Vaadin sends its own policy (production mode only). |
 | `configurer` | `ConfigurerSecurity` | `vaadin.contentSecurityPolicy()` |
 | `configurer-warn` | `ConfigurerSecurity` | Same, with `vaadin.contentSecurityPolicy=warn` |
 | `configurer-off` | `ConfigurerSecurity` | Same, with `vaadin.contentSecurityPolicy=off` |
@@ -53,7 +53,7 @@ pass. `configurer-headers-disabled` fails on purpose (finding 2).
 
 | Case | `/` enforced policy | App runs | Inline script of a listener | Image from 127.0.0.1 | Notes |
 |---|---|---|---|---|---|
-| `vaadin-only` | Vaadin's, Vaadin nonce | yes | yes | blocked | As before the PR |
+| `vaadin-only` | Vaadin's, Vaadin nonce | yes | yes | blocked | |
 | `configurer` | Spring's (same text), Spring nonce | yes | yes | blocked | `getContentSecurityPolicy()` is `null` in the listener |
 | `configurer-warn` | Spring's | **no** | no | - | No nonce on the scripts; nothing is logged at startup |
 | `configurer-off` | Spring's | **no** | no | - | Same |
@@ -63,13 +63,13 @@ pass. `configurer-headers-disabled` fails on purpose (finding 2).
 | `configurer-and-headers` | Spring's from the configurer | yes | yes | blocked | `http.headers()` policy (`sandbox`) is replaced, also when set after `with(vaadin())` |
 | `configurer-headers-disabled` | Spring's | yes | yes | blocked | **`X-Frame-Options: DENY`, `X-Content-Type-Options` etc. come back** after `headers(disable)` |
 | `headers-nonce` | hand-written, Spring nonce | yes | yes | loads | |
-| `headers-legacy` | `default-src 'self'; form-action 'self'` | yes | **no** | blocked | 16 violations: every inline script and inline style. Before the PR, Vaadin pages got Vaadin's policy |
+| `headers-legacy` | `default-src 'self'; form-action 'self'` | yes | **no** | blocked | 16 violations: every inline script and inline style |
 | `headers-frame-ancestors` | `frame-ancestors 'self'` | yes | yes | loads | Strict page with no script restriction, nothing logged |
 | `two-chains` | Vaadin's on `/`, `default-src 'none'...` on `/api/hello` | yes | yes | blocked | Works as the PR describes |
 
 Other checks:
 
-- **Spring Security 7.1.3** (`-Dspring-security.version=7.1.3`, and delete
+- **Spring Security 7.1.3** (not supported: the minimum is Spring Boot 4.2 with Spring Security 7.2) (`-Dspring-security.version=7.1.3`, and delete
   `ConfigurerMatcherSecurity`, because `ContentSecurityPolicyConfig.requestMatcher`
   does not exist in 7.1): in the `vaadin-only` case, **every bootstrap page
   fails** with `ClassNotFoundException:
@@ -83,11 +83,9 @@ Other checks:
 
 ## Findings
 
-1. Spring Security older than 7.2 breaks every strict page. The nonce provider
-   bean is registered unconditionally, and `ContentSecurityPolicyNonce.class`
-   cannot be loaded. It needs `@ConditionalOnClass` (or a guard in the
-   provider). `contentSecurityPolicy()` on 7.1 would also send
-   `'nonce-{nonce}'` as literal text.
+1. (Not an issue.) Spring Security older than 7.2 breaks every strict page,
+   see above. Vaadin 25.4 needs Spring Boot 4.2 (Spring Security 7.2) as the
+   minimum, and this change is not backported, so this case is not supported.
 2. `contentSecurityPolicy()` calls `http.headers(...)` in `init()`. This turns
    the headers configurer back on after `http.headers(AbstractHttpConfigurer::disable)`,
    so all default headers of Spring Security are sent again.
@@ -95,10 +93,13 @@ Other checks:
    does not enforce a nonce policy for the request (`reportOnly()`, a
    `requestMatcher` that does not match, a policy without `{nonce}` such as
    `frame-ancestors 'self'`). Vaadin drops its own policy and logs nothing.
-4. Migration: an app that had a policy without the nonce (`headers-legacy`)
-   used to get Vaadin's policy on its pages. Now it gets its own policy, and
-   inline scripts and inline styles are blocked. The app *seems* to work,
-   because the bundle loads from `'self'`. So the breakage is easy to miss.
+4. An app that already has a policy in Spring Security (from before 25.4)
+   and turns on the strict mode: Vaadin sends no policy and only puts the
+   nonce of Spring Security on its scripts. If that policy has no nonce
+   (`headers-legacy`), inline scripts and inline styles are blocked, but the
+   app *seems* to work, because the bundle loads from `'self'`. If it
+   allows `'unsafe-inline'`, as Vaadin apps needed before 25.4, turning on
+   the strict mode changes nothing. Both are silent, like finding 3.
 5. `configurer` with `warn`/`off` blocks the whole application, with no message
    at startup. Vaadin could put the provided nonce on the scripts in every
    mode (that is harmless), or warn when the configurer policy is used outside
