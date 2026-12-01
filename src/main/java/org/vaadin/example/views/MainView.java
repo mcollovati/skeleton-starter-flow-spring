@@ -34,6 +34,22 @@ public class MainView extends VerticalLayout {
         button.setId("round-trip");
         add(new Paragraph(button, result));
 
+        // JavaScript from a string. The PR says it stays blocked by the
+        // configurer policy in the warn and off modes
+        Span stringJsResult = new Span();
+        stringJsResult.setId("string-js-result");
+        Button stringJs = new Button("executeJs(String)", e -> {
+            try {
+                getElement().executeJs(
+                        "document.body.dataset.stringJs = 'ran'");
+                stringJsResult.setText("sent");
+            } catch (RuntimeException ex) {
+                stringJsResult.setText("refused: " + ex.getMessage());
+            }
+        });
+        stringJs.setId("string-js");
+        add(new Paragraph(stringJs, stringJsResult));
+
         // Another origin than localhost: only allowed by the img-src source
         // that the configurer-custom case adds
         String port = environment.getProperty("local.server.port", "8080");

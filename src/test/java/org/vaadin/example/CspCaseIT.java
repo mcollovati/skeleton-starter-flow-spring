@@ -89,7 +89,10 @@ public class CspCaseIT {
         case Cases.VAADIN_ONLY, Cases.TWO_CHAINS, Cases.CONFIGURER,
                 Cases.CONFIGURER_MATCHER, Cases.CONFIGURER_AND_HEADERS,
                 Cases.CONFIGURER_HEADERS_DISABLED, Cases.CONFIGURER_CUSTOM,
-                Cases.HEADERS_NONCE -> {
+                Cases.HEADERS_NONCE, Cases.CONFIGURER_WARN,
+                Cases.CONFIGURER_OFF -> {
+            // warn/off: since 2d7db03818 the provided nonce is put on the
+            // scripts in every mode
             assertEquals(1, enforced.size(), "one enforced policy");
             assertEquals(List.of(), reportOnly);
             assertNonceMatches(enforced.get(0), scriptNonces);
@@ -110,12 +113,6 @@ public class CspCaseIT {
                 assertFalse(policy.contains("sandbox"),
                         "the configurer replaces http.headers(): " + policy);
             }
-        }
-        case Cases.CONFIGURER_WARN, Cases.CONFIGURER_OFF -> {
-            // Spring Security sends its policy, Vaadin puts no nonce
-            assertEquals(1, enforced.size(), "one enforced policy");
-            assertEquals(Set.of("<none>"), scriptNonces,
-                    "no nonce on the scripts outside the strict mode");
         }
         case Cases.CONFIGURER_REPORT_ONLY -> {
             assertEquals(List.of(), enforced,
@@ -178,10 +175,15 @@ public class CspCaseIT {
         System.out.println("  / X-Frame-Options=" + frameOptions
                 + " X-Content-Type-Options=" + contentTypeOptions);
         if (CASE.equals(Cases.CONFIGURER_HEADERS_DISABLED)) {
-            assertEquals(Optional.empty(), frameOptions,
+            // Vaadin itself sends X-Frame-Options: SAMEORIGIN when the
+            // response has none (vaadin/flow#24525); Spring Security's
+            // default is DENY
+            assertEquals(Optional.of("SAMEORIGIN"), frameOptions,
                     "http.headers().disable() should keep the default "
-                            + "headers off");
+                            + "headers of Spring Security off");
             assertEquals(Optional.empty(), contentTypeOptions);
+            assertEquals(Optional.empty(),
+                    response.headers().firstValue("X-XSS-Protection"));
         } else {
             assertTrue(frameOptions.isPresent());
         }
@@ -191,10 +193,8 @@ public class CspCaseIT {
 
     @Test
     void bootstrapPage_runsInBrowser() {
-        boolean expectedToRun = switch (CASE) {
-        case Cases.CONFIGURER_WARN, Cases.CONFIGURER_OFF -> false;
-        default -> true;
-        };
+        // warn/off run too since 2d7db03818 (provided nonce in every mode)
+        boolean expectedToRun = true;
         // headers-legacy: default-src 'self' allows the script files of the
         // bundle, so the application starts, but every inline script (and
         // inline style) is blocked, also the one of PageInfoListener
@@ -251,11 +251,38 @@ public class CspCaseIT {
     }
 
     @Test
-    void login_thenPrivateView() {
-        if (List.of(Cases.CONFIGURER_WARN, Cases.CONFIGURER_OFF)
-                .contains(CASE)) {
-            return; // no Vaadin page runs
+    void executeJsString() {
+        try (BrowserContext context = browser.newContext()) {
+            Page page = context.newPage();
+            List<String> violations = collectViolations(page);
+            page.navigate(BASE + "/");
+            if (!clickRoundTrip(page)) {
+                return; // the page does not run in this case
+            }
+            List<String> console = new ArrayList<>();
+            page.onConsoleMessage(m -> console
+                    .add(m.type() + ": " + m.text().lines().findFirst().orElse("")));
+            page.onPageError(e -> console.add("pageerror: " + e));
+            page.click("#string-js");
+            page.waitForTimeout(1500);
+            console.forEach(m -> System.out.println("    console " + m));
+            Object ran = page.evaluate(
+                    "() => document.body.dataset.stringJs === 'ran'");
+            String serverResult = page.textContent("#string-js-result");
+            System.out.println("  executeJs(String) ran=" + ran + " server="
+                    + serverResult + " violations=" + violations.size());
+            violations.stream().limit(3)
+                    .forEach(v -> System.out.println("    " + v));
+            if (List.of(Cases.CONFIGURER_WARN, Cases.CONFIGURER_OFF)
+                    .contains(CASE)) {
+                // As the PR says: the configurer policy blocks it here
+                assertEquals(false, ran);
+            }
         }
+    }
+
+    @Test
+    void login_thenPrivateView() {
         try (BrowserContext context = browser.newContext()) {
             Page page = context.newPage();
             List<String> violations = collectViolations(page);

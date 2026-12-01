@@ -38,6 +38,9 @@ What each page has:
 - `/` (`MainView`, also at `/no-policy`): a button that makes a round trip to
   the server, and an image from `http://127.0.0.1:<port>`. That is another
   origin than `localhost`, so the image only loads when `img-src` allows it.
+  An `executeJs(String)` button runs JavaScript from a string: the strict
+  mode refuses it on the server, and in the other modes a policy without
+  `'unsafe-eval'` blocks it in the browser.
 - `/private` (`PrivateView`): needs a login, `user` / `user`.
 - `/login` (`LoginView`): a Vaadin login view.
 - `/api/hello` (`ApiController`): a REST endpoint.
@@ -47,25 +50,30 @@ What each page has:
 
 ## Results
 
-Tested 2026-12-01 on the PR head `497e95fab7`, production mode, Spring Boot
-4.2.0, Spring Security 7.2.0, Tomcat 11.0.27, headless Chromium. 12 of 13 cases
-pass. `configurer-headers-disabled` fails on purpose (finding 2).
+Tested 2026-12-01 on the PR head `b6e3f83ae8` (with the fixes `2d7db03818`
+and `af17290f86`), production mode, Spring Boot 4.2.0, Spring Security 7.2.0,
+Tomcat 11.0.27, headless Chromium. **13 of 13 cases pass.**
 
-| Case | `/` enforced policy | App runs | Inline script of a listener | Image from 127.0.0.1 | Notes |
-|---|---|---|---|---|---|
-| `vaadin-only` | Vaadin's, Vaadin nonce | yes | yes | blocked | |
-| `configurer` | Spring's (same text), Spring nonce | yes | yes | blocked | `getContentSecurityPolicy()` is `null` in the listener |
-| `configurer-warn` | Spring's | **no** | no | - | No nonce on the scripts; nothing is logged at startup |
-| `configurer-off` | Spring's | **no** | no | - | Same |
-| `configurer-custom` | Spring's + `img-src ... http://127.0.0.1:*`, `form-action` | yes | yes | loads | |
-| `configurer-matcher` | `/`: Spring's. `/no-policy`: **none** | yes | yes | blocked / loads | Strict page with no policy, nothing logged |
-| `configurer-report-only` | **none** (only `-Report-Only`) | yes | yes | loads (reported) | Strict page with no enforced policy, nothing logged |
-| `configurer-and-headers` | Spring's from the configurer | yes | yes | blocked | `http.headers()` policy (`sandbox`) is replaced, also when set after `with(vaadin())` |
-| `configurer-headers-disabled` | Spring's | yes | yes | blocked | **`X-Frame-Options: DENY`, `X-Content-Type-Options` etc. come back** after `headers(disable)` |
-| `headers-nonce` | hand-written, Spring nonce | yes | yes | loads | |
-| `headers-legacy` | `default-src 'self'; form-action 'self'` | yes | **no** | blocked | 16 violations: every inline script and inline style |
-| `headers-frame-ancestors` | `frame-ancestors 'self'` | yes | yes | loads | Strict page with no script restriction, nothing logged |
-| `two-chains` | Vaadin's on `/`, `default-src 'none'...` on `/api/hello` | yes | yes | blocked | Works as the PR describes |
+| Case | `/` enforced policy | App runs | Inline script of a listener | Image from 127.0.0.1 | `executeJs(String)` | Notes |
+|---|---|---|---|---|---|---|
+| `vaadin-only` | Vaadin's, Vaadin nonce | yes | yes | blocked | refused by the server | |
+| `configurer` | Spring's (same text), Spring nonce | yes | yes | blocked | refused by the server | `getContentSecurityPolicy()` is `null` in the listener |
+| `configurer-warn` | Spring's, Spring nonce | yes | yes | blocked | sent, blocked by the browser | `EvalError` in the browser; the server logs its warning for JavaScript sent as a string |
+| `configurer-off` | Spring's, Spring nonce | yes | yes | blocked | sent, blocked by the browser | Same, but nothing is logged |
+| `configurer-custom` | Spring's + `img-src ... http://127.0.0.1:*`, `form-action` | yes | yes | loads | refused by the server | |
+| `configurer-matcher` | `/`: Spring's. `/no-policy`: **none** | yes | yes | blocked / loads | refused by the server | Strict page with no policy, nothing logged |
+| `configurer-report-only` | **none** (only `-Report-Only`) | yes | yes | loads (reported) | refused by the server | Strict page with no enforced policy, nothing logged |
+| `configurer-and-headers` | Spring's from the configurer | yes | yes | blocked | refused by the server | `http.headers()` policy (`sandbox`) is replaced, also when set after `with(vaadin())` |
+| `configurer-headers-disabled` | Spring's | yes | yes | blocked | refused by the server | Default headers of Spring Security stay off. `X-Frame-Options: SAMEORIGIN` is the default of Vaadin itself (vaadin/flow#24525), not Spring's `DENY` |
+| `headers-nonce` | hand-written, Spring nonce | yes | yes | loads | refused by the server | |
+| `headers-legacy` | `default-src 'self'; form-action 'self'` | yes | **no** | blocked | refused by the server | 16 violations: every inline script and inline style |
+| `headers-frame-ancestors` | `frame-ancestors 'self'` | yes | yes | loads | refused by the server | Strict page with no script restriction, nothing logged |
+| `two-chains` | Vaadin's on `/`, `default-src 'none'...` on `/api/hello` | yes | yes | blocked | refused by the server | Works as the PR describes |
+
+First test, 2026-12-01 on `497e95fab7` (before the fixes): 12 of 13 cases
+passed. `configurer-headers-disabled` failed (`X-Frame-Options: DENY`,
+`X-Content-Type-Options` etc. came back), and in `configurer-warn` and
+`configurer-off` the scripts had no nonce, so the application did not run.
 
 Other checks:
 
@@ -76,34 +84,42 @@ Other checks:
   org.springframework.security.web.header.ContentSecurityPolicyNonce` from
   `SpringSecurityContentSecurityPolicyNonceProvider.findNonce`. This happens
   even though Spring Security has no policy.
-- **Development mode** (`configurer`, precompiled dev bundle, no Vite): the
+- **Development mode** (first test only, `497e95fab7`; `configurer`, precompiled
+  dev bundle, no Vite): the
   application, the login and the inline listener script work. The only
   violation is the `new Function` of `vaadin-development-mode-detector`
   (usage statistics), as the PR describes.
 
 ## Findings
 
+Status after the retest on `b6e3f83ae8`:
+
 1. (Not an issue.) Spring Security older than 7.2 breaks every strict page,
    see above. Vaadin 25.4 needs Spring Boot 4.2 (Spring Security 7.2) as the
    minimum, and this change is not backported, so this case is not supported.
-2. `contentSecurityPolicy()` calls `http.headers(...)` in `init()`. This turns
-   the headers configurer back on after `http.headers(AbstractHttpConfigurer::disable)`,
-   so all default headers of Spring Security are sent again.
-3. Strict mode is silently weakened when the chain has any policy config that
-   does not enforce a nonce policy for the request (`reportOnly()`, a
-   `requestMatcher` that does not match, a policy without `{nonce}` such as
-   `frame-ancestors 'self'`). Vaadin drops its own policy and logs nothing.
-4. An app that already has a policy in Spring Security (from before 25.4)
+2. **Fixed in `2d7db03818`.** `contentSecurityPolicy()` called
+   `http.headers(...)` in `init()`. This turned the headers configurer back on
+   after `http.headers(AbstractHttpConfigurer::disable)`, so all default
+   headers of Spring Security were sent again. Now, when the headers are
+   disabled, the configurer adds only the policy (`defaultsDisabled()`).
+3. **Not changed, documented.** Strict mode is silently weakened when the chain
+   has any policy config that does not enforce a nonce policy for the request
+   (`reportOnly()`, a `requestMatcher` that does not match, a policy without
+   `{nonce}` such as `frame-ancestors 'self'`). Vaadin drops its own policy and
+   logs nothing. The Javadoc of the overload with the `Customizer` now says
+   this for `reportOnly()` and the request matcher.
+4. **Not changed.** An app that already has a policy in Spring Security (from before 25.4)
    and turns on the strict mode: Vaadin sends no policy and only puts the
    nonce of Spring Security on its scripts. If that policy has no nonce
    (`headers-legacy`), inline scripts and inline styles are blocked, but the
    app *seems* to work, because the bundle loads from `'self'`. If it
    allows `'unsafe-inline'`, as Vaadin apps needed before 25.4, turning on
    the strict mode changes nothing. Both are silent, like finding 3.
-5. `configurer` with `warn`/`off` blocks the whole application, with no message
-   at startup. Vaadin could put the provided nonce on the scripts in every
-   mode (that is harmless), or warn when the configurer policy is used outside
-   strict mode.
+5. **Fixed in `2d7db03818`.** `configurer` with `warn`/`off` blocked the whole
+   application, with no message at startup. Now the provided nonce is put on
+   the scripts in every mode, and the application runs. JavaScript that Vaadin
+   runs from a string is still blocked by the policy in these modes (the
+   `executeJs(String)` button), as the Javadoc says.
 
 ## Running
 
@@ -121,6 +137,11 @@ install the branch with its own version (`mvn versions:set
 -DnewVersion=25.5.csp-nonce-SNAPSHOT -DprocessAllModules` in a separate
 worktree) and run the reproducer with `-Dflow.version=25.5.csp-nonce-SNAPSHOT`.
 That is how the results above were made.
+
+If the build fails with `Provider ... FeatureFlagProvider not found`, a broken
+local install of a component snapshot is in `~/.m2`. Run with a separate local
+repository that reads the rest from `~/.m2`:
+`-Dmaven.repo.local=<dir> -Dmaven.repo.local.tail=$HOME/.m2/repository`.
 
 Run one case by hand, then open http://localhost:8080/:
 
