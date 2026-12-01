@@ -264,6 +264,43 @@ The startup log also has one `ERROR` listing Vaadin component definitions
 JsSnippets": the components of `vaadin.version` 25.4.0-beta2 are older than
 the Flow 25.5 snapshot. Not related to M7.
 
+### Results: M7, vaadin/flow#27568 8b2fee3130 (2026-12-01)
+
+vaadin/flow#27568 replaces the lenient handling of #27491: a missing `./`
+module now stops the build, there is no per-call `IllegalStateException`,
+and the hotswapper does not write a method whose module is missing to the
+generated file. It also does not report the definition as a change that a
+restart applies, as the restart would stop on the same module.
+
+JDK 25, Flow modules of the PR in a private local repository, daemon jar of
+the PR. The PR is on main, which has #27492 (module definition API), so the
+module definition cases stay in.
+
+Dev bundle (no hot deploy):
+
+| Step | Result |
+|---|---|
+| Before | `v1(clicked)` |
+| `from = "./format-missing.js"`, `apply --no-restart` | One `ERROR`: `Can not find the module that this JavaScript definition imports: - org.vaadin.example.imports.ImportDirectJs (method show): the module './format-missing.js' ... can not be found, as ...`. No hotswapper `WARN`. The class is redefined: the button does nothing, the browser console shows `No JavaScript in the bundle for f4c2d3b2...`, the server logs nothing for the call |
+| `vaadin-dev restart` | The dev bundle build stops: `DevModeStartupListener` logs `Could not initialize dev mode handler. One of the node tasks failed` with the same list, and every page shows `The Vite dev server failed to start: ...ExecutionFailedException: Can not find the module ...` |
+| Add `src/main/frontend/format-missing.js` (a copy of `format-v1.js`), plain `apply` | Restarts ("frontend changed (dev bundle rebuild)"), new dev bundle, `v1(clicked)` |
+
+Hot deploy (`VAADIN_DEV_DAEMON_OPTS="-Dvaadin.frontend.hotdeploy=true ..."`):
+
+| Step | Result |
+|---|---|
+| Before | `v1(clicked)` |
+| `from = "./format-missing.js"`, `apply --no-restart` | The same one `ERROR`, no `WARN`. `vaadin-js-definitions.js` does not import `format-missing.js`, so Vite keeps running. The button fails in the browser (`No JavaScript in the bundle for f4c2d3b2...`); the other buttons (`DirectJs`, `ImportParentChildJs`) still work |
+| Plain `apply` | No restart (same process): redefine only, and the same `ERROR` again. The daemon prints `app log: 1 error(s) since the change` |
+| Add `format-missing.js`, plain `apply` | Only Vite HMR ("hmr: 1 frontend file(s), applied by Vite"). The function is still not in the generated file, and the button still fails. Nothing tells the developer to restart |
+| Change `ImportDirectJs` again (only the parameter name), `apply --no-restart` | The hotswapper writes the function, Vite applies it (`hmr update /generated/vaadin-js-definitions.js`), `v1(clicked)` |
+
+So with hot deploy, a file added after the error does not reach the
+generated file until the definition is redefined again or the application
+restarts. This is a small gap: the error says the module is missing, and
+adding it looks like the fix. It probably was the same with #27491, which
+also did not write such a function (not checked).
+
 ## Module definitions (`JsModuleInvokers`, vaadin/flow#27425)
 
 vaadin/flow#27425 adds `JsModuleInvokers` and `Page.executeModuleJs`: the
