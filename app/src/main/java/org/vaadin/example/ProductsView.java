@@ -65,10 +65,10 @@ public class ProductsView extends VerticalLayout {
         list.getStyle().set("overflow", "auto").set("border", "1px solid #ccc");
         products.forEach(p -> list.add(new Div(p.name())));
         Button bottom = new Button("To bottom",
-                e -> list.getElement().executeJs("this.scrollTop = $0", 100000));
+                e -> list.getElement().executeJs(ScrollJs.class).scrollTo(100000));
         bottom.setId("to-bottom");
         Button top = new Button("Back to top",
-                e -> list.getElement().executeJs("this.scrollTop = $0", 0));
+                e -> list.getElement().executeJs(ScrollJs.class).scrollTo(0));
         top.setId("to-top");
         add(list, new HorizontalLayout(bottom, top));
 
@@ -111,8 +111,8 @@ public class ProductsView extends VerticalLayout {
 
         // Copy the first SKU to the clipboard through the page
         Button copySku = new Button("Copy first SKU",
-                e -> getUI().ifPresent(ui -> ui.getPage().executeJs(
-                        "window.lastCopied = $0; return $0", products.get(0).sku())
+                e -> getUI().ifPresent(ui -> ui.getPage().executeJs(PageJs.class)
+                        .rememberCopied(products.get(0).sku())
                         .then(String.class, v -> selected.setText("copied: " + v))));
         copySku.setId("copy-sku");
         add(copySku);

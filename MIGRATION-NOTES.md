@@ -65,3 +65,25 @@ Gaps:
   warning is the only way to find it. The guide could say that the compiler's
   deprecation warnings (also for `setShortcutListenOnElement`) are a second
   list of calls to change.
+
+## Step 2: Replace a call to executeJs
+
+`ScrollJs` (the guide's example, for the "back to top" list) and `PageJs` (the
+two `Page.executeJs` calls, which read a result). Works after a Spring
+DevTools restart in development mode; the three calls are no longer logged.
+
+OK: the example in "Replace a Call to executeJs" works as written.
+
+Gaps:
+
+- **G4. No example of a call that returns a value.** The guide only shows a
+  `void` method. Two of the application's calls read the result with
+  `.then(String.class, …)`. The warning's suggestion helps
+  (`PendingJavaScriptResult`), but the guide does not say which return types
+  are allowed or how to get the result. One sentence and the return type in
+  the example would do.
+- **G5. The pasted declarations need editing, which the guide does not say.**
+  Every suggestion is named after the call site (`productsViewNew`,
+  `reportsViewOnAttach`), every parameter is `Object arg0`, and every method
+  returns `PendingJavaScriptResult`. The guide says "ready to paste"; it could
+  say that you rename the method and give the parameters real types.
