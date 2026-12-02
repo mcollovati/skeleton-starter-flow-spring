@@ -48,6 +48,14 @@ public class CspDevModeIT {
     private static final Pattern NONCE_SOURCE = Pattern
             .compile("'nonce-([^']+)'");
 
+    private static final String VIOLATION_EVENTS = """
+            window.cspViolations = [];
+            document.addEventListener('securitypolicyviolation', e =>
+                window.cspViolations.push([e.disposition, e.effectiveDirective,
+                    e.blockedURI, e.sourceFile + ':' + e.lineNumber + ':'
+                    + e.columnNumber, e.sample].join(' | ')));
+            """;
+
     private static Playwright playwright;
     private static Browser browser;
 
@@ -145,6 +153,9 @@ public class CspDevModeIT {
             });
             List<String> errors = new ArrayList<>();
             page.onPageError(e -> errors.add(e.split("\n")[0]));
+            // The console message has no source; the event has the file and
+            // line of the code that caused the violation
+            page.addInitScript(VIOLATION_EVENTS);
             page.navigate(BASE + "/");
             boolean ran = clickRoundTrip(page);
             Object listenerScriptRan = page
@@ -158,6 +169,11 @@ public class CspDevModeIT {
                     + " pageErrors=" + errors);
             violations.stream().distinct()
                     .forEach(v -> System.out.println("    " + firstLine(v)));
+            System.out.println("  violation events (disposition | directive"
+                    + " | blocked | source | sample):");
+            ((List<?>) page.evaluate("() => window.cspViolations")).stream()
+                    .distinct()
+                    .forEach(e -> System.out.println("    " + e));
             assertTrue(ran, "round trip");
             assertEquals(true, listenerScriptRan, "inline listener script");
             if (!CASE.equals(Cases.CONFIGURER_WARN)) {

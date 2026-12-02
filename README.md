@@ -209,6 +209,42 @@ Spring Security is used in every mode. With the configurer and `reportOnly()`,
 the dev tools run, and the browser only reports the `eval` of the usage
 statistics detector, which the enforced policy blocks.
 
+### Development mode with Vite
+
+Should `warn` also send its report-only policy in development mode? The PR
+does not send it, because the dev server and the dev tools need `eval`. That is
+true for an enforced policy, but a report-only policy blocks nothing. To see how
+much it would report, `configurer-warn-report-only` is a good model: Spring
+Security sends the same strict policy as report-only, and the nonce is put on
+the scripts in every mode, which is what `warn` would do.
+
+Tested 2026-12-02 on `15c13e1e44` with `vaadin.frontend.hotdeploy=true` (the
+page loads `@vite/client`). `CspDevModeIT` passes in all 3 cases, and the
+application, the dev tools and Vite work.
+
+| Case | Reports in the browser |
+|---|---|
+| `warn-vaadin-only` | none (no policy, as the PR does today) |
+| `configurer-warn-report-only` | reported, not blocked: an inline event handler, the `eval` of `vaadin-development-mode-detector`, and the image from 127.0.0.1 |
+| `configurer-warn` (enforced) | the same three, blocked |
+
+The violation events show where each one comes from:
+
+```
+report | script-src-attr | inline | :0:0 |
+report | script-src | eval | .../node_modules/@vaadin/vaadin-development-mode-detector/vaadin-development-mode-detector.js:66:18 |
+report | img-src | http://127.0.0.1:8080/icons/icon.png | :0:0 |
+```
+
+The inline event handler comes only with Vite: Flow's Vite plugin puts
+`onerror="document.location.reload()"` on the `vite-devmode.ts` script
+(`flow-server/src/main/resources/vite.generated.ts`). With an enforced policy,
+this fallback is blocked, so the page does not reload when that script fails to
+load. With the dev bundle, this attribute is not there.
+
+So in development mode, a report-only policy would add two known reports, and
+Vaadin could remove both.
+
 ### Findings
 
 6. (Minor.) In `warn-existing-report-only`, an `IndexHtmlRequestListener` gets
@@ -283,4 +319,17 @@ one terminal, then run the test in another:
 ```
 
 Call the failsafe goals directly, not the `verify` phase: the phase would
-build the production bundle and start another application.
+build the production bundle and start another application. The test prints the
+violation events with the source file and line of each one.
+
+To run with Vite instead of the dev bundle, start the application with hot
+deploy. This creates `package.json`, `node_modules`, `vite.config.ts` and other
+files in the project, so use a separate copy of the project (for example a
+`git worktree`):
+
+```
+./mvnw spring-boot:run -Dcsp.case=configurer-warn-report-only -Dspring-boot.run.arguments=--vaadin.frontend.hotdeploy=true
+```
+
+Wait until http://localhost:8080/ loads (the first page waits for Vite), then
+run the test as above.
