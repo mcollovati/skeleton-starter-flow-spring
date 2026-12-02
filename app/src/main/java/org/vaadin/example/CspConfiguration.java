@@ -26,8 +26,9 @@ public class CspConfiguration {
                         "https://fastly.picsum.photos"); // redirect target
                 // OpenStreetMap IFrame on the reports view. frame-src is not
                 // in the default policy, so it falls back to default-src
-                // 'self' until it is set: keep 'self' when creating it.
-                policy.addSources("frame-src", "'self'",
+                // 'self' until it is set. Without vaadin/flow#27618, this
+                // blocks the IFrame from the application's own server.
+                policy.addSources("frame-src",
                         "https://www.openstreetmap.org");
                 // maplibre style and tiles, its stylesheet from unpkg.com and
                 // its worker, which it creates from a blob: URL

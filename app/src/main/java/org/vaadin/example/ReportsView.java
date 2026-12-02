@@ -68,7 +68,13 @@ public class ReportsView extends VerticalLayout {
         map.setId("external-iframe");
         map.setWidth("300px");
         map.setHeight("200px");
-        add(logo, map);
+        // IFrame from the application's own server: frame-src falls back to
+        // default-src 'self' until addSources creates frame-src (vaadin/flow#27617)
+        IFrame localFrame = new IFrame("local-frame.html");
+        localFrame.setId("local-iframe");
+        localFrame.setWidth("300px");
+        localFrame.setHeight("60px");
+        add(logo, map, localFrame);
     }
 
     @Override
