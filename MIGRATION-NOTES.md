@@ -143,3 +143,45 @@ Gap:
   misses (checked: with `${select}` the column renders nothing and the
   console says `select is not defined`); it is in the text, but a "before → after" of the template line,
   as in the executeJs example, would make it stand out. Minor.
+
+## Step 6a: Snippets (JsFunction.of, addJsInitializer, addDynamicImport, shortcut locator, inline handler)
+
+`ReportSnippets` (width initializer, Ctrl+P listener, dynamic import, print
+button listener) and `EditorSnippets` (shortcut locator), as the table says.
+All work; the warnings are gone.
+
+OK: the table rows for `JsFunction.of()`, `addJsInitializer(String)` and
+`setShortcutListenOnElement(String, Component)` work as written; the
+shortcut row's note that the function needs `return` matters, because the old
+string was an expression (`this.querySelector('input')`) without one.
+
+Gaps:
+
+- **G9. A dynamic import of a URL that the server serves breaks the build
+  once it is declared.** The old call was
+  `addDynamicImport("return import('/js/report-extras.js')")`, a file in
+  `META-INF/resources/js`. The same expression in a `JsSnippets` method is
+  now bundled code, so Vite resolves the import at build time and fails:
+  `[UNRESOLVED_IMPORT] Could not resolve '/js/report-extras.js' in
+  src/main/frontend/generated/vaadin-js-definitions.js`. In development mode
+  this happens after a DevTools restart: the dev bundle build fails, the
+  error is only in the server log, and the browser waits forever on the page.
+  The guide's table only links to "Dynamic Imports", which says to use a
+  `Frontend/` path, but not that a served URL no longer works. Moving the
+  file to `src/main/frontend` and importing `Frontend/report-extras.js` works.
+  The guide should say this, since it is a migration-only problem: the string
+  form never went through the bundler. (Not tried: `/* @vite-ignore */`.)
+- **G10. Inline event handlers in your own code are not covered in "Replace
+  String JavaScript".** The print button had
+  `setAttribute("onclick", "…")`. The guide mentions inline handlers only for
+  add-on frontend files and in the add-on maintainers' list, and the `warn`
+  mode does not log them, so the application developer finds them only in the
+  last step, in the browser console of the production build. The replacement
+  (an initializer snippet that adds a listener and returns the cleanup, or a
+  server-side listener) is not shown. A table row, "`setAttribute("on…", …)`
+  → `addJsInitializer(JsFunction)` that adds a listener", and a hint to search
+  the code for `setAttribute("on` would help.
+- **G11. `withArguments` is not mentioned.** The Ctrl+P listener was
+  `JsFunction.of(…).withArguments("event")`. The declared method needs
+  `@JsFunctionParameterNames("event")`. The warning says so; the guide's table
+  row does not. Minor, since the reference page it links covers it.

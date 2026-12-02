@@ -94,8 +94,8 @@ public class ProductsView extends VerticalLayout {
         Button save = new Button("Save",
                 e -> editorSaved.setText("saved: " + name.getValue()));
         save.addClickShortcut(Key.ENTER).listenOn(editor);
-        Shortcuts.setShortcutListenOnElement(
-                "this.querySelector('input')", editor);
+        Shortcuts.setShortcutListenOnElementLocator(
+                JsSnippets.of(EditorSnippets.class).editorInput(), editor);
         editorSaved.setId("editor-saved");
         add(new HorizontalLayout(editor, save, editorSaved));
 

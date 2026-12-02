@@ -13,7 +13,7 @@ import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.dom.JsFunction;
+import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.shared.Registration;
@@ -21,6 +21,9 @@ import com.vaadin.flow.shared.Registration;
 @Route(value = "reports", layout = MainLayout.class)
 @PageTitle("Reports")
 public class ReportsView extends VerticalLayout {
+
+    private static final ReportSnippets SNIPPETS = JsSnippets
+            .of(ReportSnippets.class);
 
     private final Span language = new Span();
     private final Span escaped = new Span();
@@ -33,23 +36,16 @@ public class ReportsView extends VerticalLayout {
         report.setId("report");
         report.getElement().setAttribute("tabindex", "0");
         report.getStyle().set("border", "1px solid #ccc").set("padding", "8px");
-        report.getElement().addJsInitializer(
-                "const observer = new ResizeObserver(() => this.dataset.width = this.offsetWidth);"
-                        + "observer.observe(this);"
-                        + "return () => observer.disconnect();");
+        report.getElement().addJsInitializer(SNIPPETS.trackWidth());
         // Keyboard handler as a JsFunction compiled from a string
         report.getElement().callJsFunction("addEventListener", "keydown",
-                JsFunction.of(
-                        "if (event.ctrlKey && event.key === 'p') {"
-                                + " event.preventDefault(); $0.dataset.printed = 'yes'; }",
-                        report.getElement()).withArguments("event"));
+                SNIPPETS.markPrintedOnCtrlP(report.getElement()));
         add(report);
 
         // Print button with an inline event handler attribute
         NativeButton print = new NativeButton("Print");
         print.setId("print");
-        print.getElement().setAttribute("onclick",
-                "document.body.dataset.printClicked = 'yes'");
+        print.getElement().addJsInitializer(SNIPPETS.printOnClick());
         add(print);
 
         // Browser language through the page
@@ -78,8 +74,7 @@ public class ReportsView extends VerticalLayout {
     @Override
     protected void onAttach(AttachEvent attachEvent) {
         // Extra scripts for the report page, loaded on demand
-        attachEvent.getUI().getPage().addDynamicImport(
-                "return import('/js/report-extras.js')");
+        attachEvent.getUI().getPage().addDynamicImport(SNIPPETS.reportExtras());
         attachEvent.getUI().getPage().executeJs(PageJs.class).language()
                 .then(String.class, language::setText);
     }
