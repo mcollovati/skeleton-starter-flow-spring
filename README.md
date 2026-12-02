@@ -56,17 +56,25 @@ the guide.
 
 ## Posted
 
-- Review comment on the guide:
-  [vaadin/docs#6789 (comment)](https://github.com/vaadin/docs/pull/6789#issuecomment-7343683334)
-- [vaadin/flow#27614](https://github.com/vaadin/flow/issues/27614): the CSP
-  warning for `setShortcutListenOnElement(String)` has no application frame
-  and suggests a method named `uidlWriterEncodeChanges()` (G2)
-- [vaadin/flow-components#10899](https://github.com/vaadin/flow-components/issues/10899):
-  the CSP warning for `LitRenderer.of(String)` does not say which renderer it
-  is, and the Charts formatter warning has the same problem (G1)
-- [vaadin/flow#27617](https://github.com/vaadin/flow/issues/27617):
-  `ContentSecurityPolicy.addSources()` on a directive that is not set drops
-  the `default-src` fallback (G17)
+Reviews of the guide:
+
+- [First review](https://github.com/vaadin/docs/pull/6789#issuecomment-7343683334):
+  the gaps of [MIGRATION-NOTES.md](MIGRATION-NOTES.md), read at `83d29e54e0`
+- [Second review](https://github.com/vaadin/docs/pull/6789#pullrequestreview-6154432021):
+  the passages that the fixes below change, read at `e8bdf5d205`
+
+Issues found with this branch, and their fixes (all merged, and picked to 25.4):
+
+| Issue | Fix | Gap |
+|---|---|---|
+| [vaadin/flow#27614](https://github.com/vaadin/flow/issues/27614): the CSP warning for `setShortcutListenOnElement(String)` has no application frame and suggests a method named `uidlWriterEncodeChanges()` | [vaadin/flow#27620](https://github.com/vaadin/flow/pull/27620) (25.4: [#27626](https://github.com/vaadin/flow/pull/27626)): reported at the call; the message says when the stack trace does not reach the application; `reportStringJavaScript(detail, fix)` | G2 |
+| [vaadin/flow-components#10899](https://github.com/vaadin/flow-components/issues/10899): the CSP warning for `LitRenderer.of(String)` does not say which renderer it is, and the Charts formatter warning has the same problem | [vaadin/flow-components#10901](https://github.com/vaadin/flow-components/pull/10901) (25.4: [#10914](https://github.com/vaadin/flow-components/pull/10914)): the message quotes the template, or the option and the function, and gives the fix | G1 |
+| [vaadin/flow#27617](https://github.com/vaadin/flow/issues/27617): `ContentSecurityPolicy.addSources()` on a directive that is not set drops the `default-src` fallback | [vaadin/flow#27618](https://github.com/vaadin/flow/pull/27618) (25.4: [#27623](https://github.com/vaadin/flow/pull/27623)): a new directive starts with the sources it falls back to | G17 |
+
+The IFrame from the application's own server on the reports view
+(`local-frame.html`) shows the #27617 case: `CspConfiguration` adds only the
+OpenStreetMap source to `frame-src`, so without #27618 that IFrame is blocked
+in a production build under `strict`.
 
 ## Run
 
