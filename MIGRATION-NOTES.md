@@ -12,6 +12,46 @@ opens each view, uses each feature and reads the result from the page, and
 collects the browser console. Before the migration all 30 features work, in
 development and in production mode.
 
+## Result
+
+29 of 30 features work in production under `contentSecurityPolicy=strict`.
+vaadin-fullcalendar 8.0.x stays blocked (its client compiles callbacks with
+`Function()`), and the maplibre marker had to go (its string has a new UUID
+each time). Both are cases the guide says only the add-on maintainers can
+fix.
+
+## Gaps, most important first
+
+| # | Where in the guide | Gap |
+|---|---|---|
+| G6 | Call Functions of Frontend Modules | Does not say the module must **export** the functions; a global-object connector builds fine and fails in the browser (`this.init is not a function`) |
+| G9 | Replace String JavaScript (table, `addDynamicImport`) | `import('/served/url.js')` worked as a string but **fails the bundle build** once declared; in dev mode the page hangs, the error is only in the server log |
+| G12 | Find the Calls / Handle Add-Ons | Strings with ids (UUIDs) are not flagged after one or three uses; the reader pastes a fallback that never matches. Under `strict` the whole view fails (G21) |
+| G1 | Find the Calls | Chart and `LitRenderer` warnings have no frame of the application, no JavaScript text and no hint of the replacement |
+| G2 | Find the Calls | `setShortcutListenOnElement` is logged as `JsFunction.of` from Flow internals, with a method named `uidlWriterEncodeChanges()` |
+| G17 | Allow External Resources | `addSources()` on a directive the default policy lacks (`frame-src`) drops the `default-src 'self'` fallback |
+| G10 | Replace String JavaScript | Inline `on…` attributes in the application's own code are not covered and not logged |
+| G20 | Handle Add-Ons / Switch | A browser-side block points to `vaadin-theme-<hash>.js`, not to the add-on |
+| G15 | Make Add-Ons Compatible | Add-on APIs that take JavaScript from the application (formatters, callbacks) are not covered; a `JsFunction` parameter works |
+| G16 | Make Add-Ons Compatible | `strict` in a development-mode test app does not catch `new Function` in the connector |
+| G19 | Allow External Resources | Removing the old header before switching to `strict` leaves a deployable state with no policy at all |
+| G18 | Allow External Resources | Only Spring Security directives get a "move them here"; a filter's own directives (`frame-ancestors`) do not |
+| G3 | Replace String JavaScript (table) | `addEventData(String)` with a property path is not logged (and works); only the deprecation warning finds it |
+| G21 | Handle Add-Ons | Does not say that an unsupported add-on call fails the whole view under `strict` |
+| G4 | Replace a Call to executeJs | No example of a call that returns a value |
+| G5 | Find the Calls | "Ready to paste" declarations need renaming and parameter types |
+| G7 | Call Functions of Frontend Modules | Does not say whether to keep the `@JsModule` of the connector (removing it works) |
+| G11 | Replace String JavaScript (table) | `withArguments` → `@JsFunctionParameterNames` not mentioned |
+| G13 | Handle Add-Ons | No way given to check whether a newer add-on version is ready |
+| G14 | Handle Add-Ons | An add-on with no warnings is not known to be safe |
+| G8 | Declare Lit Renderer Templates | `${select}` → `${functions.select}` deserves a before/after |
+| G22 | Switch to the Strict Mode | Worker blocks show only in the worker's console |
+
+Not exercised: `MenuItemBase.executeJsWhenAttached()`, a `JsInvokers` method
+without `@JsExpression`, `@JsDefinitionImport` on a `JsInvokers` interface,
+`@Uses` for definitions reached only through reflection, Spring Security, and
+the manual nonce approach.
+
 ## Step 1: Find the calls with the warn mode
 
 `vaadin.contentSecurityPolicy=warn` in `application.properties`, every view

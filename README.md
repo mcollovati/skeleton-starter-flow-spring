@@ -45,6 +45,15 @@ Vaadin 25.4-SNAPSHOT (`@JsDefinitionImport` and `JsModuleInvokers` are not in a
 | `/addons` | viritin, maplibre, fullcalendar | add-on string JavaScript |
 | all | `SecurityHeadersFilter` | sets its own `Content-Security-Policy` header |
 
+## After the migration
+
+`vaadin.contentSecurityPolicy=strict`. 29 of the 30 features work in a
+production build under the policy. vaadin-fullcalendar does not render (its
+client compiles callbacks with `Function()`), and the maplibre marker was
+dropped (its script has a new UUID each time). See
+[MIGRATION-NOTES.md](MIGRATION-NOTES.md) for each step and the gaps found in
+the guide.
+
 ## Run
 
 ```
