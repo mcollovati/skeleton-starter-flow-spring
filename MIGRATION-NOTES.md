@@ -125,3 +125,21 @@ Gaps:
   works (the module is loaded with the view, as the guide says for
   `JsModuleInvokers`). Keeping it also works. One sentence would remove the
   doubt.
+
+## Step 5: Declare Lit renderer templates
+
+`ProductTemplates.name()` returns a `CompiledLitTemplate`, as in the guide's
+example, and the Grid column uses `LitRenderer.of(TEMPLATES.name())`. Clicking
+a name still calls `select`. The warning is gone.
+
+OK: the example works as written, including `${functions.select}` and
+`${item.name}`.
+
+Gap:
+
+- **G8. The guide's sentence on the template function is hard to follow
+  without the old template next to it.** The change from `${select}` to
+  `${functions.select}` is the one thing a reader copying the old template
+  misses (checked: with `${select}` the column renders nothing and the
+  console says `select is not defined`); it is in the text, but a "before → after" of the template line,
+  as in the executeJs example, would make it stand out. Minor.
