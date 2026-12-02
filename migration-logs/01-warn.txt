@@ -1,0 +1,472 @@
+===== #1
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.style.backgroundColor = 'gray'")
+        PendingJavaScriptResult badgeSetColor();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).badgeSetColor(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.acme.widgets.Badge.setColor(Badge.java:21)
+   	at com.acme.widgets.Badge.<init>(Badge.java:17)
+   	at org.vaadin.example.DashboardView.<init>(DashboardView.java:63)
+===== #2
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("window.acmeGauge.init(this, $0)")
+        PendingJavaScriptResult gaugeOnAttach(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).gaugeOnAttach(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.acme.widgets.Gauge.onAttach(Gauge.java:43)
+   	at com.vaadin.flow.component.ComponentUtil.onComponentAttach(ComponentUtil.java:347)
+   	at com.vaadin.flow.internal.nodefeature.ComponentMapping.lambda$onAttach$0(ComponentMapping.java:108)
+===== #3
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("window.acmeGauge.setValue(this, $0)")
+        PendingJavaScriptResult gaugeOnAttach(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).gaugeOnAttach(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.acme.widgets.Gauge.onAttach(Gauge.java:45)
+   	at com.vaadin.flow.component.ComponentUtil.onComponentAttach(ComponentUtil.java:347)
+   	at com.vaadin.flow.internal.nodefeature.ComponentMapping.lambda$onAttach$0(ComponentMapping.java:108)
+===== #4
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("window.Acme.sparkline.init(this, $0)")
+        PendingJavaScriptResult sparklineOnAttach(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).sparklineOnAttach(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.example.Sparkline.onAttach(Sparkline.java:30)
+   	at com.vaadin.flow.component.ComponentUtil.onComponentAttach(ComponentUtil.java:347)
+   	at com.vaadin.flow.internal.nodefeature.ComponentMapping.lambda$onAttach$0(ComponentMapping.java:108)
+===== #5
+
+   	at com.vaadin.flow.component.charts.StringFunctionReporter.report(StringFunctionReporter.java:44)
+   	at com.vaadin.flow.component.charts.Chart.drawChart(Chart.java:196)
+   	at com.vaadin.flow.component.charts.Chart.executeConfigurationUpdate(Chart.java:144)
+   	at com.vaadin.flow.component.shared.internal.BeforeClientResponseAction$ScheduledRun.accept(BeforeClientResponseAction.java:127)
+===== #6
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("window.Acme.sparkline.update(this, $0)")
+        PendingJavaScriptResult sparklineSetValues(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).sparklineSetValues(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.example.Sparkline.setValues(Sparkline.java:23)
+   	at org.vaadin.example.DashboardView.lambda$new$c2036a3e$1(DashboardView.java:49)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #7
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("window.acmeGauge.setValue(this, $0)")
+        PendingJavaScriptResult gaugeSetValue(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).gaugeSetValue(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.acme.widgets.Gauge.setValue(Gauge.java:32)
+   	at org.vaadin.example.DashboardView.lambda$new$760c861e$1(DashboardView.java:59)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #8
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.style.backgroundColor = 'green'")
+        PendingJavaScriptResult badgeSetColor();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).badgeSetColor(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.acme.widgets.Badge.setColor(Badge.java:21)
+   	at org.vaadin.example.DashboardView.lambda$new$fdfbf57c$1(DashboardView.java:65)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #9
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.style.backgroundColor = 'red'")
+        PendingJavaScriptResult badgeSetColor();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).badgeSetColor(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.acme.widgets.Badge.setColor(Badge.java:21)
+   	at org.vaadin.example.DashboardView.lambda$new$197132ce$1(DashboardView.java:67)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #10
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. If this call is in your own code, declare the filter in a @JsDefinition interface and set it with registration.setFilterExpression(JsSnippets.of(YourEventJs.class).productsView()) instead of setFilter:
+
+    @JsDefinition
+    public interface YourEventJs extends JsSnippets {
+        @JsExpression("return (event.key === 'Enter');")
+        DomEventFilter productsView();
+    }
+
+If the call is in an add-on that you can not change, list the filter on a @JsDefinition interface instead. Then setting it runs a function from the bundle:
+
+    @JsDefinition
+    @JsStringFallback(filters = "event.key === 'Enter'")
+    public interface YourFallbacks extends JsSnippets {
+    }
+
+   	at com.vaadin.flow.internal.nodefeature.ElementListenerMap$DomEventListenerWrapper.setFilter(ElementListenerMap.java:543)
+   	at org.vaadin.example.ProductsView.<init>(ProductsView.java:42)
+   	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+   	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499)
+===== #11
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. If this call is in your own code, declare the filter in a @JsDefinition interface and set it with registration.setFilterExpression(JsSnippets.of(YourEventJs.class).autoSaveField()) instead of setFilter:
+
+    @JsDefinition
+    public interface YourEventJs extends JsSnippets {
+        @JsExpression("return (event.target.value.length > 2);")
+        DomEventFilter autoSaveField();
+    }
+
+If the call is in an add-on that you can not change, list the filter on a @JsDefinition interface instead. Then setting it runs a function from the bundle:
+
+    @JsDefinition
+    @JsStringFallback(filters = "event.target.value.length > 2")
+    public interface YourFallbacks extends JsSnippets {
+    }
+
+   	at com.vaadin.flow.internal.nodefeature.ElementListenerMap$DomEventListenerWrapper.setFilter(ElementListenerMap.java:543)
+   	at com.acme.widgets.AutoSaveField.<init>(AutoSaveField.java:18)
+   	at org.vaadin.example.ProductsView.<init>(ProductsView.java:106)
+   	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+===== #12
+
+   	at com.vaadin.flow.data.renderer.LitRenderer.setElementRenderer(LitRenderer.java:229)
+   	at com.vaadin.flow.data.renderer.LitRenderer.lambda$createJsRendererFunction$195e7fb7$1(LitRenderer.java:342)
+   	at com.vaadin.flow.dom.Element$1.execute(Element.java:1784)
+   	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+===== #13
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the function in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourFunctions extends JsSnippets {
+        @JsExpression("return (this.querySelector('input'));")
+        JsFunction uidlWriterEncodeChanges();
+    }
+
+If this call is in your own code, create the function from that method instead of from the string: JsSnippets.of(YourFunctions.class).uidlWriterEncodeChanges(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string runs the function from the bundle. If the code then calls withArguments on the function, add @JsFunctionParameterNames with the same names to the method.
+
+   	at com.vaadin.flow.dom.JsFunction.of(JsFunction.java:149)
+   	at com.vaadin.flow.component.ShortcutRegistration.toLocatorFunction(ShortcutRegistration.java:1127)
+   	at com.vaadin.flow.component.ShortcutRegistration.setupKeydownEventDelegateIfNeeded(ShortcutRegistration.java:1106)
+   	at com.vaadin.flow.component.ShortcutRegistration.updateHandlerListenerRegistration(ShortcutRegistration.java:712)
+===== #14
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.scrollTop = $0")
+        PendingJavaScriptResult productsViewNew(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).productsViewNew(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.example.ProductsView.lambda$new$7b6e5076$1(ProductsView.java:68)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+   	at com.vaadin.flow.component.ComponentEventBus.handleDomEvent(ComponentEventBus.java:523)
+===== #15
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.scrollTop = $0")
+        PendingJavaScriptResult productsViewNew(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).productsViewNew(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.example.ProductsView.lambda$new$9eb57c3a$1(ProductsView.java:71)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+   	at com.vaadin.flow.component.ComponentEventBus.handleDomEvent(ComponentEventBus.java:523)
+===== #16
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.style.outline = '2px solid orange'")
+        PendingJavaScriptResult productsViewMarkList();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).productsViewMarkList(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.example.ProductsView.markList(ProductsView.java:126)
+   	at org.vaadin.example.ProductsView.lambda$new$ba39d3df$1(ProductsView.java:77)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #17
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.style.outline = '2px solid red'")
+        PendingJavaScriptResult productsViewMarkList();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).productsViewMarkList(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.example.ProductsView.markList(ProductsView.java:126)
+   	at org.vaadin.example.ProductsView.lambda$new$fb30383a$1(ProductsView.java:80)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #18
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("const range = document.createRange();range.selectNodeContents(this);const selection = window.getSelection();selection.removeAllRanges();selection.addRange(range);")
+        PendingJavaScriptResult copyBoxSelectAll();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).copyBoxSelectAll(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.acme.widgets.CopyBox.selectAll(CopyBox.java:19)
+   	at org.vaadin.example.ProductsView.lambda$new$9f98a997$1(ProductsView.java:102)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #19
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("window.lastCopied = $0; return $0")
+        PendingJavaScriptResult productsViewNew(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: page.executeJs(YourJs.class).productsViewNew(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.component.page.Page.executeJs(Page.java:796)
+   	at org.vaadin.example.ProductsView.lambda$new$1(ProductsView.java:114)
+   	at java.base/java.util.Optional.ifPresent(Optional.java:178)
+   	at org.vaadin.example.ProductsView.lambda$new$b3ed82fc$1(ProductsView.java:114)
+===== #20
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the function in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourFunctions extends JsSnippets {
+        @JsExpression("const observer = new ResizeObserver(() => this.dataset.width = this.offsetWidth);observer.observe(this);return () => observer.disconnect();")
+        JsFunction reportsView();
+    }
+
+If this call is in your own code, create the function from that method instead of from the string: element.addJsInitializer(JsSnippets.of(YourFunctions.class).reportsView()). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string runs the function from the bundle. If the code then calls withArguments on the function, add @JsFunctionParameterNames with the same names to the method.
+
+   	at com.vaadin.flow.dom.JsFunction.of(JsFunction.java:149)
+   	at com.vaadin.flow.dom.impl.ElementJsInitializerRegistration.<init>(ElementJsInitializerRegistration.java:86)
+   	at com.vaadin.flow.dom.Element.addJsInitializer(Element.java:2287)
+   	at org.vaadin.example.ReportsView.<init>(ReportsView.java:36)
+===== #21
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the function in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourFunctions extends JsSnippets {
+        @JsExpression("if (event.ctrlKey && event.key === 'p') { event.preventDefault(); $0.dataset.printed = 'yes'; }")
+        JsFunction reportsView(Object arg0);
+    }
+
+If this call is in your own code, create the function from that method instead of from the string: JsSnippets.of(YourFunctions.class).reportsView(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string runs the function from the bundle. If the code then calls withArguments on the function, add @JsFunctionParameterNames with the same names to the method.
+
+   	at com.vaadin.flow.dom.JsFunction.of(JsFunction.java:149)
+   	at org.vaadin.example.ReportsView.<init>(ReportsView.java:42)
+   	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+   	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499)
+===== #22
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the function in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourFunctions extends JsSnippets {
+        @JsExpression("return import('/js/report-extras.js')")
+        JsFunction reportsViewOnAttach();
+    }
+
+If this call is in your own code, create the function from that method instead of from the string: page.addDynamicImport(JsSnippets.of(YourFunctions.class).reportsViewOnAttach()). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string runs the function from the bundle.
+
+   	at com.vaadin.flow.component.page.Page.addDynamicImport(Page.java:474)
+   	at org.vaadin.example.ReportsView.onAttach(ReportsView.java:81)
+   	at com.vaadin.flow.component.ComponentUtil.onComponentAttach(ComponentUtil.java:347)
+   	at com.vaadin.flow.internal.nodefeature.ComponentMapping.lambda$onAttach$0(ComponentMapping.java:108)
+===== #23
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("return navigator.language")
+        PendingJavaScriptResult reportsViewOnAttach();
+    }
+
+If this call is in your own code, call that method instead of sending the string: page.executeJs(YourJs.class).reportsViewOnAttach(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.component.page.Page.executeJs(Page.java:796)
+   	at org.vaadin.example.ReportsView.onAttach(ReportsView.java:83)
+   	at com.vaadin.flow.component.ComponentUtil.onComponentAttach(ComponentUtil.java:347)
+   	at com.vaadin.flow.internal.nodefeature.ComponentMapping.lambda$onAttach$0(ComponentMapping.java:108)
+===== #24
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.innerHTML = $0")
+        PendingJavaScriptResult richTextSend(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).richTextSend(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.firitin.components.RichText.send(RichText.java:323)
+   	at org.vaadin.firitin.components.RichText.sendOnlyToBrowser(RichText.java:283)
+   	at org.vaadin.firitin.components.RichText.setRichText(RichText.java:197)
+===== #25
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("\n$0.querySelector('vaadin-avatar').style.setProperty('--vaadin-avatar-user-color', null);$0.querySelector('vaadin-avatar').setAttribute('has-color-index', true);")
+        PendingJavaScriptResult markdownMessageSetAvatarColor();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).markdownMessageSetAvatarColor(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.firitin.components.messagelist.MarkdownMessage.setAvatarColor(MarkdownMessage.java:174)
+   	at org.vaadin.firitin.components.messagelist.MarkdownMessage.setAvatarColor(MarkdownMessage.java:157)
+   	at org.vaadin.firitin.components.messagelist.MarkdownMessage.<init>(MarkdownMessage.java:69)
+===== #26
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("    const md = window.markdownit(); \n    const input = $0;\n    this.markdown = input;\n    const html = md.render(input);\n    this.innerHTML = html;\n")
+        PendingJavaScriptResult markdownItStrategySetMarkdown(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).markdownItStrategySetMarkdown(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.firitin.components.messagelist.MarkdownMessage$MarkdownItStrategy.lambda$setMarkdown$baa8928a$1(MarkdownMessage.java:326)
+   	at org.vaadin.firitin.components.messagelist.MarkdownMessage$MarkdownItStrategy.setMarkdown(MarkdownMessage.java:337)
+   	at org.vaadin.firitin.components.messagelist.MarkdownMessage.setMarkdown(MarkdownMessage.java:201)
+===== #27
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("var style = null;\nif(!style) {\n    style = \"https://demotiles.maplibre.org/style.json\";\n}\nconst component = this;\nconst conf = {\n   container: this,\n   style: style,\n   interactive : true,\n   cooperativeGestures : false\n}\n// center & zoom only if explicitly set, can com from style as well\nif(true) {\n    conf.center = [22.3,60.45];\n}\nif(true) {\n conf.zoom =  5.0;\n}\nconst customAttribution = null;\nif(customAttribution) {\n    conf.attributionControl = { customAttribution: customAttribution };\n}\n\nthis.map = new maplibregl.Map(conf);\n\nthis.map.on('load', () => {\n    component.styleloaded = true;\n});\n\nthis.getViewPort = () => {\n    const b = this.map.getBounds();\n    return {\n        sw : b.getSouthWest(),\n        ne : b.getNorthEast(),\n        c : this.map.getCenter(),\n        bearing : this.map.getBearing(),\n        pitch : this.map.getPitch()\n    };\n}\n\nthis.map.addControl(new maplibregl.NavigationControl());\nsetTimeout(() => this.map.resize(),0);")
+        PendingJavaScriptResult abstractVelocityJsComponentJsTemplate();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).abstractVelocityJsComponentJsTemplate(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2234)
+   	at org.vaadin.addons.velocitycomponent.AbstractVelocityJsComponent.jsTemplate(AbstractVelocityJsComponent.java:114)
+   	at org.vaadin.addons.maplibre.MapLibre.init(MapLibre.java:198)
+===== #28
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("    const map = this.map;\n    const component = this;\n    const action = () => {\n            component.markers = component.markers || {};\n    component.markers['4a733491-2e76-454c-8b22-d082d5f966d3'] = new maplibregl.Marker()\n            .setLngLat([22.3, 60.45])\n            .addTo(map);\n    component.markers['4a733491-2e76-454c-8b22-d082d5f966d3'].getElement().id = '4a733491-2e76-454c-8b22-d082d5f966d3';\n\n    };\n    if(!this.styleloaded) {\n        map.on('load', action);\n    } else {\n        return action();\n    }\n")
+        PendingJavaScriptResult abstractVelocityJsComponentVelocityJs();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).abstractVelocityJsComponentVelocityJs(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2234)
+   	at org.vaadin.addons.velocitycomponent.AbstractVelocityJsComponent.velocityJs(AbstractVelocityJsComponent.java:75)
+   	at org.vaadin.addons.velocitycomponent.AbstractVelocityJsComponent.velocityJs(AbstractVelocityJsComponent.java:91)
+===== #29
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("    var self = this;\n    this.addEventListener(\"scroll\", function(e) {\n        // if rather close the the end, fire it!\n        if(self.scrollTop + self.clientHeight > (self.scrollHeight - self.clientHeight/4)) {\n            var e = new Event(\"scroll-to-end\");\n            self.dispatchEvent(e);\n        }\n    });\n")
+        PendingJavaScriptResult vScrollerOnAttach();
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).vScrollerOnAttach(). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.firitin.components.orderedlayout.VScroller.onAttach(VScroller.java:102)
+   	at com.vaadin.flow.component.ComponentUtil.onComponentAttach(ComponentUtil.java:347)
+   	at com.vaadin.flow.internal.nodefeature.ComponentMapping.lambda$onAttach$0(ComponentMapping.java:108)
+===== #30
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("this.scrollTop = $0")
+        PendingJavaScriptResult vScrollerSetScrollTop(Object arg0);
+    }
+
+If this call is in your own code, call that method instead of sending the string: element.executeJs(YourJs.class).vScrollerSetScrollTop(arg0). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.dom.Element.executeJs(Element.java:2082)
+   	at org.vaadin.firitin.components.orderedlayout.VScroller.setScrollTop(VScroller.java:155)
+   	at org.vaadin.example.AddonsView.lambda$new$44eeac10$1(AddonsView.java:46)
+   	at com.vaadin.flow.component.ComponentEventBus.fireEventForListener(ComponentEventBus.java:252)
+===== #31
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("window[$0].setItem($1,$2)")
+        PendingJavaScriptResult webStorageSetItem(Object arg0, Object arg1, Object arg2);
+    }
+
+If this call is in your own code, call that method instead of sending the string: page.executeJs(YourJs.class).webStorageSetItem(arg0, arg1, arg2). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.component.page.Page.executeJs(Page.java:796)
+   	at org.vaadin.firitin.util.WebStorage.setItem(WebStorage.java:65)
+   	at org.vaadin.firitin.util.WebStorage.setItem(WebStorage.java:52)
+   	at org.vaadin.firitin.util.WebStorage.setItem(WebStorage.java:40)
+===== #32
+JavaScript is sent to the browser as a string, which the browser has to compile and a Content Security Policy without 'unsafe-eval' blocks. The stack trace leads from the API to the code that called it. Declare the JavaScript in a @JsDefinition interface, for example:
+
+    @JsDefinition
+    public interface YourJs extends JsInvokers {
+        @JsExpression("return window[$0].getItem($1);")
+        PendingJavaScriptResult webStorageGetItem(Object arg0, Object arg1);
+    }
+
+If this call is in your own code, call that method instead of sending the string: page.executeJs(YourJs.class).webStorageGetItem(arg0, arg1). If the call is in an add-on that you can not change, also add @JsStringFallback to the interface, next to @JsDefinition. Then the string call runs the method from the bundle.
+
+   	at com.vaadin.flow.component.page.Page.executeJs(Page.java:796)
+   	at org.vaadin.firitin.util.WebStorage.getItem(WebStorage.java:163)
+   	at org.vaadin.firitin.util.WebStorage.getItem(WebStorage.java:149)
+   	at org.vaadin.firitin.util.WebStorage.getItem(WebStorage.java:137)

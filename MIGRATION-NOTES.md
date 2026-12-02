@@ -1,0 +1,67 @@
+# Notes on the migration guide
+
+Guide: `articles/building-apps/security/strict-content-security-policy.adoc` in
+[vaadin/docs#6789](https://github.com/vaadin/docs/pull/6789), head `83d29e54e0`.
+Vaadin 25.4-SNAPSHOT of 2026-12-02.
+
+Each step below is one `migration:` commit. "Gap" is something the guide gets
+wrong or leaves out; "OK" is a part of the guide that worked as written.
+
+The check was done headless: a Playwright script (kept out of the repository)
+opens each view, uses each feature and reads the result from the page, and
+collects the browser console. Before the migration all 30 features work, in
+development and in production mode.
+
+## Step 1: Find the calls with the warn mode
+
+`vaadin.contentSecurityPolicy=warn` in `application.properties`, every view
+used once in development mode. All 30 features still work. 32 warnings; the
+message and the first frames of each are in
+[migration-logs/01-warn.txt](migration-logs/01-warn.txt).
+
+OK:
+
+- Every `executeJs(String)` call, in the application, the in-house add-on and
+  the published add-ons, is logged with a declaration ready to paste and the
+  stack trace leads to the call.
+- `JsFunction.of`, `addJsInitializer(String)`, `addDynamicImport(String)` and
+  `setFilter(String)` are logged with a declaration.
+- Not logged, as the guide says: `new Function` in the add-on's
+  `acme-gauge.js`, the inline `onclick` attribute, the external image, IFrame
+  and Google Fonts stylesheet.
+- The badge, which sends three different colors from one call site, is logged
+  three times without the "changing values" note (fewer than five strings).
+
+Gaps:
+
+- **G1. Chart and `LitRenderer` warnings do not lead to the code.** The guide
+  says the stack trace "leads to the code that called it". For
+  `Tooltip.setFormatter(String)` (#5) and `LitRenderer.of(String)` (#12) the
+  trace starts at `StringFunctionReporter.report` / `LitRenderer.setElementRenderer`
+  and runs through framework code only (before-client-response and attach
+  handling): no frame of `DashboardView` or `ProductsView`. The message has no
+  JavaScript text, no name of the option or template, and no hint of the
+  replacement. With several charts or grids, the reader has to search the code
+  for `setFormatter(`/`LitRenderer.of(` by hand. The guide should say so, and
+  name the first frame as the hint (`charts.StringFunctionReporter` = a chart
+  option, `LitRenderer.setElementRenderer` = a Lit template).
+- **G2. `Shortcuts.setShortcutListenOnElement(String, …)` is logged as a
+  `JsFunction.of` call from inside Flow** (#13). The trace starts at
+  `ShortcutRegistration.toLocatorFunction`, runs before the client response,
+  and has no frame of `ProductsView`. The suggested method name is
+  `uidlWriterEncodeChanges()` and the suggested fix is
+  `JsSnippets.of(YourFunctions.class).uidlWriterEncodeChanges()` "instead of
+  from the string", but the application never calls `JsFunction.of`. The
+  expression is also wrapped as `return (this.querySelector('input'));`. The
+  guide's table row for this API is right, but nothing in the log points to
+  it; the guide could say that a warning whose trace starts in
+  `ShortcutRegistration` comes from `setShortcutListenOnElement`.
+- **G3. `addEventData(String)` with a property path is not logged.** The
+  search field and `AutoSaveField` call `addEventData("event.target.value")`.
+  Flow sends a plain path without compiling it, so there is no warning and it
+  works under the policy. The guide's table lists `addEventData(String)` as an
+  API to replace without saying that only expressions are a problem, so a
+  reader expects a warning for it. It is deprecated since 25.4, so the compiler
+  warning is the only way to find it. The guide could say that the compiler's
+  deprecation warnings (also for `setShortcutListenOnElement`) are a second
+  list of calls to change.
