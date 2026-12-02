@@ -193,3 +193,17 @@ and `addEventDataPath("event.target.value")`. The event data is still read
 with `getEventData().get("event.target.value")`. Works; the warning is gone.
 
 OK, no new gap (see G3 for `addEventData(String)` not being logged).
+
+## Step 6c: Chart functions
+
+The tooltip formatter `"function() { return this.x + …; }"` becomes
+`ChartFormatters.unitsTooltip()` (a `ChartFunction`) set with
+`setFormatterFunction()`, following the Charts page the guide links to. Same
+tooltip text; the warning is gone.
+
+OK. The Charts page says the expression is the body of the function, so the
+`function() { … }` wrapper of the old string has to go; that is clear there.
+Finding the chart was the hard part (G1).
+
+After this step, the own code of the application sends no string JavaScript.
+The remaining warnings all come from add-ons.
