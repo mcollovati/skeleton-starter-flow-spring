@@ -251,6 +251,18 @@ Run one case by hand, then open http://localhost:8080/:
 ./mvnw spring-boot:run -Dcsp.case=configurer   # development mode
 ```
 
+To run one case by hand in production mode, build the jar, then start it with
+the case as the Spring profile. The `build-frontend` goal runs in the normal
+build, so the jar has the production bundle. `-Dcsp.case` does not work with
+`java -jar`: use `--spring.profiles.active=<case>` with the same names. The jar
+can be started again with another case, without a new build. Add
+`--server.port=<port>` to use another port.
+
+```
+./mvnw package -DskipTests
+java -jar target/spring-skeleton-1.0-SNAPSHOT.jar --spring.profiles.active=warn-vaadin-only
+```
+
 Run the tests of one case (production mode, Playwright with headless Chromium;
 `it.port` and `it.jmxPort` change the ports, default 8080 and 9001):
 
