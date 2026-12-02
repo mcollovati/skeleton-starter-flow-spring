@@ -87,3 +87,12 @@ Gaps:
   `reportsViewOnAttach`), every parameter is `Object arg0`, and every method
   returns `PendingJavaScriptResult`. The guide says "ready to paste"; it could
   say that you rename the method and give the parameters real types.
+
+## Step 3: Pass changing values as parameters
+
+`OutlineJs.setOutlineColor(String)` replaces the outline color that was built
+into the string. Works as the guide describes.
+
+OK, no gap. (The warn log did not mark this call as "changing values",
+because it only sent two strings; the reader has to spot the concatenation in
+the code, which is easy here.)
