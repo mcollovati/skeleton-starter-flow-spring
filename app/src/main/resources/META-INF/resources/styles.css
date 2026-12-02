@@ -11,3 +11,20 @@ vaadin-text-field.bordered::part(input-field) {
 }
 
 
+
+.acme-gauge {
+  position: relative;
+  height: 24px;
+  border: 1px solid #999;
+}
+
+.acme-gauge-bar {
+  height: 100%;
+  background: #4a90d9;
+}
+
+.acme-gauge-label {
+  position: absolute;
+  left: 8px;
+  top: 2px;
+}
