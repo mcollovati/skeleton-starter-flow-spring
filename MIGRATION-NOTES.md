@@ -250,3 +250,50 @@ Gaps:
   "Handle Add-Ons" the reader is told to act "when the stack trace of a logged
   call leads into an add-on". A sentence that an add-on with no warnings is
   not yet known to be safe would set the right expectation.
+
+## Step 8: Make the in-house add-on compatible
+
+`acme-widgets` is the team's own add-on, so "Make Add-Ons Compatible"
+applies:
+
+- `Badge` (color in the string) and `CopyBox` call `WidgetsJs` (a
+  `JsInvokers` in the add-on JAR), with the color as a parameter.
+- `AutoSaveField` uses `setFilterExpression` with `WidgetsEventJs` and
+  `addEventDataPath`.
+- The gauge connector `acme-gauge.js` (in `META-INF/frontend` of the JAR)
+  exports `init` and `setValue`, called through `GaugeConnector extends
+  JsModuleInvokers` with `@JsDefinitionImport(from = "./acme-gauge.js")`; the
+  `@JsModule` is removed.
+- The label format was a JavaScript expression from the application, compiled
+  with `new Function` in the connector. It is now a `JsFunction` that the
+  application declares in its own `JsSnippets` (`GaugeFormats.percent()`) and
+  passes to `Gauge.setLabelFormatter(JsFunction)`. The old
+  `setLabelFormat(String)` is deprecated and builds a `JsFunction.of`, so
+  `warn`/`strict` report it.
+
+All 30 features work in development mode; only the maplibre marker (G12) is
+still logged.
+
+OK: declared interfaces in the add-on JAR are found by the application's
+build; a connector module in `META-INF/frontend` resolves with `./`; an
+element and a declared `JsFunction` can be passed to a `JsModuleInvokers`
+method.
+
+Gaps:
+
+- **G15. Add-on APIs that take JavaScript from the application are not
+  covered.** The guide tells maintainers to pass changing values as
+  parameters, but some add-on APIs take code (a formatter, a callback, a
+  renderer) as a string from the application, like Charts did. The way out
+  is to take a `JsFunction` (or a typed `JsSnippet`) that the application
+  declares in its own `JsSnippets` interface, which works across JARs; the
+  guide could say so and point to `ChartFunction` as the model. It also does
+  not say what to do with the old string API (keep it, deprecated, so that
+  `warn` finds its callers).
+- **G16. "To test the add-on, set `contentSecurityPolicy` to `strict` in its
+  test application" does not catch `new Function` in the connector.** The
+  `strict` mode throws only for string APIs on the server. The connector's
+  `new Function` runs fine in development mode, because Vaadin sends the
+  policy only in production mode. The guide says to run browser tests against
+  a production build, but the sentence before it reads as if `strict` in
+  development mode were enough for the Java side and the frontend files alike.

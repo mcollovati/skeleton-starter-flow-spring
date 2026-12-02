@@ -4,34 +4,46 @@ import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasSize;
 import com.vaadin.flow.component.Tag;
-import com.vaadin.flow.component.dependency.JsModule;
+import com.vaadin.flow.dom.JsFunction;
 
 /**
- * A horizontal gauge. The connector in acme-gauge.js is reached through the
- * global variable {@code window.acmeGauge}, and compiles the label format
- * with {@code new Function}.
+ * A horizontal gauge, drawn by the connector in acme-gauge.js.
  */
 @Tag("div")
-@JsModule("./acme-gauge.js")
 public class Gauge extends Component implements HasSize {
 
-    private String labelFormat = "value + ' %'";
+    private JsFunction labelFormatter;
     private double value;
 
     /**
-     * Sets the JavaScript expression that formats the label from
-     * {@code value}, for example {@code "value + ' %'"}.
+     * Sets the function that formats the label. It gets the value as
+     * {@code value}, and returns the text. Declare it in a JsSnippets
+     * interface with {@code @JsFunctionParameterNames("value")}. Without one,
+     * the label is the value followed by " %".
      */
+    public void setLabelFormatter(JsFunction labelFormatter) {
+        this.labelFormatter = labelFormatter;
+    }
+
+    /**
+     * Sets the JavaScript expression that formats the label from
+     * {@code value}.
+     *
+     * @deprecated the browser compiles the expression, which a strict
+     *             Content Security Policy blocks. Use
+     *             {@link #setLabelFormatter(JsFunction)}.
+     */
+    @Deprecated
     public void setLabelFormat(String labelFormat) {
-        this.labelFormat = labelFormat;
+        setLabelFormatter(JsFunction.of("return " + labelFormat + ";")
+                .withArguments("value"));
     }
 
     public void setValue(double value) {
         this.value = value;
-        if (isAttached()) {
-            getElement().executeJs("window.acmeGauge.setValue(this, $0)",
-                    value);
-        }
+        getUI().ifPresent(ui -> ui.getPage()
+                .executeModuleJs(GaugeConnector.class)
+                .setValue(getElement(), value));
     }
 
     public double getValue() {
@@ -40,8 +52,9 @@ public class Gauge extends Component implements HasSize {
 
     @Override
     protected void onAttach(AttachEvent attachEvent) {
-        getElement().executeJs("window.acmeGauge.init(this, $0)",
-                labelFormat);
-        getElement().executeJs("window.acmeGauge.setValue(this, $0)", value);
+        GaugeConnector connector = attachEvent.getUI().getPage()
+                .executeModuleJs(GaugeConnector.class);
+        connector.init(getElement(), labelFormatter);
+        connector.setValue(getElement(), value);
     }
 }

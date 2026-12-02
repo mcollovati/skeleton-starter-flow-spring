@@ -16,10 +16,6 @@ public class CopyBox extends Div {
      * Selects the text of the box in the browser.
      */
     public void selectAll() {
-        getElement().executeJs("const range = document.createRange();"
-                + "range.selectNodeContents(this);"
-                + "const selection = window.getSelection();"
-                + "selection.removeAllRanges();"
-                + "selection.addRange(range);");
+        getElement().executeJs(WidgetsJs.class).selectAll();
     }
 }
