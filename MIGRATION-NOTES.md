@@ -207,3 +207,46 @@ Finding the chart was the hard part (G1).
 
 After this step, the own code of the application sends no string JavaScript.
 The remaining warnings all come from add-ons.
+
+## Step 7: Handle add-ons (published)
+
+Newer versions first, as the guide says: flow-viritin 3.10.0 and
+vaadin-fullcalendar 8.0.1 exist, but neither jar references
+`com.vaadin.flow.js.JsDefinition`, so neither is ready; the versions stay.
+
+`fallbacks/ViritinFallbacks` (7 strings) and `fallbacks/MapLibreFallbacks`
+(map setup and one marker) are pasted from the warnings, with
+`@JsStringFallback`, as the guide shows. After a restart the viritin and the
+map setup calls are no longer logged, and all 30 features work in `warn`
+mode. vaadin-fullcalendar logs nothing at all in `warn` mode.
+
+OK: the fallback example works for constant strings, also for viritin's
+`MarkdownMessage` string that uses the element as `$0` without arguments, and
+for `WebStorage`, which goes through `Page.executeJs`. The fallback
+interfaces are not referenced by any route and are still found (development
+bundle; production checked in step 10).
+
+Gaps:
+
+- **G12. The "changing values" note does not appear when you follow the
+  guide's own instructions.** maplibre's marker string contains a new UUID
+  each time (`component.markers['4a733491-…']`). The guide says to "use every
+  view and feature … so that each call runs at least once", and that the
+  message says so when a call site sends five or more strings. After using
+  the view once or three times, the message has no such note; the
+  declaration looks like any other and is ready to paste. The pasted
+  fallback for the marker never matches again (the call is logged again with
+  a new UUID after the restart). The guide should tell the reader to look for
+  ids, counters, coordinates or user data in the pasted string, and to use a
+  view more than once (or restart and check that a warning does not come
+  back) before trusting a fallback.
+- **G13. "Check whether a newer version supports a strict Content Security
+  Policy" gives no way to check.** Neither add-on says anything about it in
+  its description. In practice the reader has to upgrade and repeat the `warn`
+  run. The guide could say so.
+- **G14. A browser-only add-on is invisible until the last step.**
+  vaadin-fullcalendar logs nothing in `warn` mode. The guide does say that
+  `warn` cannot see `eval()`/`new Function` in frontend files, but under
+  "Handle Add-Ons" the reader is told to act "when the stack trace of a logged
+  call leads into an add-on". A sentence that an add-on with no warnings is
+  not yet known to be safe would set the right expectation.
