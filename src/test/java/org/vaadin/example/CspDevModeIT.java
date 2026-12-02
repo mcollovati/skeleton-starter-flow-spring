@@ -169,9 +169,15 @@ public class CspDevModeIT {
             page.waitForTimeout(2000);
             Object devTools = page.evaluate(
                     "() => !!document.querySelector('vaadin-dev-tools')");
+            // Set by the code of @vaadin/vaadin-usage-statistics when it
+            // runs, which needs new Function unless Flow takes the code out
+            // of its comment (vaadin/flow#27629)
+            Object usageStats = page.evaluate(
+                    "() => !!(window.Vaadin && window.Vaadin.usageStatsChecker)");
             System.out.println("  in browser: roundTrip=" + ran
                     + " listenerScript=" + listenerScriptRan + " devTools="
-                    + devTools + " violations=" + violations.size()
+                    + devTools + " usageStats=" + usageStats
+                    + " violations=" + violations.size()
                     + " pageErrors=" + errors);
             violations.stream().distinct()
                     .forEach(v -> System.out.println("    " + firstLine(v)));
@@ -203,6 +209,59 @@ public class CspDevModeIT {
                     + firstLine(reports));
             assertTrue(reports.contains("127.0.0.1"),
                     "the collector got the image report: " + reports);
+        }
+    }
+
+    /**
+     * With Vite, the page reloads when {@code vite-devmode.ts} fails to load,
+     * for example after a server restart. Before vaadin/flow#27629 this was an
+     * {@code onerror} attribute, which a strict policy blocks; now it is an
+     * inline script with the nonce. The test makes the first request for the
+     * file fail and counts how often the page loads.
+     */
+    @Test
+    void viteEntryPointFailureReloads() throws Exception {
+        assumeTrue(fetch("/").body().contains("@vite/client"),
+                "only with Vite (vaadin.frontend.hotdeploy=true)");
+        try (BrowserContext context = browser.newContext()) {
+            Page page = context.newPage();
+            List<String> violations = new ArrayList<>();
+            page.onConsoleMessage(message -> {
+                if (message.text().contains("Content Security Policy")) {
+                    violations.add(firstLine(message.text()));
+                }
+            });
+            int[] failed = { 0 };
+            page.route("**/generated/vite-devmode.ts*", route -> {
+                if (failed[0]++ == 0) {
+                    route.abort();
+                } else {
+                    route.resume();
+                }
+            });
+            // Counts the requests for the page itself: the reload can happen
+            // before the first page fires its load event
+            int[] loads = { 0 };
+            page.onRequest(request -> {
+                if (request.isNavigationRequest()
+                        && request.frame() == page.mainFrame()) {
+                    loads[0]++;
+                }
+            });
+            page.navigate(BASE + "/");
+            page.waitForTimeout(5000);
+            Object entryPointLoaded = page.evaluate("""
+                    () => performance.getEntriesByType('resource')
+                        .some(e => new URL(e.name).pathname
+                            === '/VAADIN/generated/vite-devmode.ts'
+                            && e.responseStatus === 200)""");
+            System.out.println("  vite-devmode.ts failed once: requests="
+                    + failed[0] + " pageLoads=" + loads[0]
+                    + " loadedAfterReload=" + entryPointLoaded
+                    + " violations=" + violations);
+            assertTrue(loads[0] >= 2, "the page reloads after the failure");
+            assertEquals(true, entryPointLoaded,
+                    "vite-devmode.ts loads after the reload");
         }
     }
 

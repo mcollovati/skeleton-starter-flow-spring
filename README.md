@@ -261,10 +261,64 @@ not come from the application. Both are filed as
    in production mode, which misses the main use case: seeing the client-side
    violations in the browser console while developing. Now it is sent in
    development mode too.
-8. **Filed as vaadin/flow#27627.** In development mode, two pieces of Vaadin's
-   own code are reported: the `eval` of the usage statistics detector (dev
-   bundle and Vite), and the `onerror` attribute on the `vite-devmode.ts` script
-   (Vite only).
+8. **Filed as vaadin/flow#27627, fixed by vaadin/flow#27629** (see below). In
+   development mode, two pieces of Vaadin's own code are reported: the `eval`
+   of the usage statistics detector (dev bundle and Vite), and the `onerror`
+   attribute on the `vite-devmode.ts` script (Vite only).
+
+## Vaadin's own code in development mode (vaadin/flow#27629)
+
+[vaadin/flow#27629](https://github.com/vaadin/flow/pull/27629) fixes #27627
+in the Vite config of Flow (`vite.generated.ts`):
+
+- The `vaadin:uncomment-usage-stats` plugin takes the code of
+  `@vaadin/vaadin-usage-statistics` out of its `vaadin-dev-mode` comment when
+  it builds for development mode. The detector then calls the function as it
+  is, and no longer runs the code of the comment with `new Function`.
+- `vite-devmode.ts` is loaded by an inline script with the nonce,
+  `import('/generated/vite-devmode.ts').catch(() => document.location.reload())`,
+  instead of a script with an `onerror` attribute.
+
+Tested 2026-12-02 on the PR head `7d94438cbb`, merged locally with #27612
+(`40a11e27`), so that `warn` sends its report-only policy in development mode.
+`CspDevModeIT` prints `usageStats`, which is `true` when the code of the usage
+statistics ran (`window.Vaadin.usageStatsChecker`). With Vite,
+`viteEntryPointFailureReloads` makes the first request for `vite-devmode.ts`
+fail and checks that the page reloads.
+
+| Development mode | Case | Without #27629 (`07aa51f125`) | With #27629 |
+|---|---|---|---|
+| Dev bundle built by the app | `warn-vaadin-only` | `eval` reported, statistics run | only the image reported, statistics run |
+| Dev bundle built by the app | `configurer-warn-report-only` | not tested | only the image reported, statistics run |
+| Dev bundle built by the app | `configurer-warn` (enforced) | `eval` blocked, statistics **do not run** | only the image blocked, statistics run |
+| Vite | `warn-vaadin-only` | inline handler and `eval` reported, statistics run, reload works | only the image reported, statistics run, reload works |
+| Vite | `warn-report-uri`, `configurer-warn-report-only` | not tested | only the image reported, statistics run, reload works |
+| Vite | `configurer-warn` (enforced) | inline handler and `eval` blocked, statistics **do not run**, **no reload** | only the image blocked, statistics run, reload works |
+
+The application, the inline listener script and the dev tools work in every
+case. The served page has
+`<script nonce="...">import('/VAADIN/generated/vite-devmode.ts').catch(...)</script>`:
+Vite adds the `/VAADIN/` base to the URL of the `import()`, as it does to a
+`src`.
+
+Notes:
+
+- **The prebuilt dev bundle** (`com.vaadin:vaadin-dev-bundle`, used when the
+  application needs no bundle of its own) is built by the platform with the
+  Vite config of its Flow. It keeps the `eval` until it is built with a Flow
+  that has #27629. To test the fix with a dev bundle, the application must
+  build its own (see Running).
+- **An existing dev bundle of the application is not built again** when only
+  the Flow version changes. When the test switched from the PR to `07aa51f125`,
+  Flow reused the bundle in `target/dev-bundle` ("A development mode bundle
+  build is not needed"). An application that has its own dev bundle keeps the
+  `eval` after an upgrade until something else makes Flow build the bundle
+  again, or until `target/dev-bundle` and `src/main/bundles/dev.bundle` are
+  deleted.
+- The detector has one more `vaadin-dev-mode` comment, in its own
+  `isMinified()`, which #27629 does not change. It does not run: in development
+  mode, `IndexHtmlRequestHandler` sets `window.Vaadin.developmentMode = true`,
+  and the detector only calls `isMinified()` when that value is not set.
 
 ## Running
 
@@ -342,3 +396,18 @@ files in the project, so use a separate copy of the project (for example a
 
 Wait until http://localhost:8080/ loads (the first page waits for Vite), then
 run the test as above.
+
+To test with a dev bundle that the application builds itself (instead of the
+prebuilt one), use a separate copy of the project, add a frontend file that
+the prebuilt bundle does not have, and delete the old bundles before each
+change of the Flow version:
+
+```
+echo "window.forceDevBundle = true;" > src/main/frontend/force-dev-bundle.js
+# add @JsModule("./force-dev-bundle.js") to MainView
+rm -rf target/dev-bundle src/main/bundles/dev.bundle
+./mvnw spring-boot:run -Dcsp.case=configurer-warn
+```
+
+The log then says "Frontend import Frontend/force-dev-bundle.js is missing
+from the bundle" and "Development frontend bundle built".
