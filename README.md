@@ -54,6 +54,20 @@ dropped (its script has a new UUID each time). See
 [MIGRATION-NOTES.md](MIGRATION-NOTES.md) for each step and the gaps found in
 the guide.
 
+## Posted
+
+- Review comment on the guide:
+  [vaadin/docs#6789 (comment)](https://github.com/vaadin/docs/pull/6789#issuecomment-7343683334)
+- [vaadin/flow#27614](https://github.com/vaadin/flow/issues/27614): the CSP
+  warning for `setShortcutListenOnElement(String)` has no application frame
+  and suggests a method named `uidlWriterEncodeChanges()` (G2)
+- [vaadin/flow-components#10899](https://github.com/vaadin/flow-components/issues/10899):
+  the CSP warning for `LitRenderer.of(String)` does not say which renderer it
+  is, and the Charts formatter warning has the same problem (G1)
+- [vaadin/flow#27617](https://github.com/vaadin/flow/issues/27617):
+  `ContentSecurityPolicy.addSources()` on a directive that is not set drops
+  the `default-src` fallback (G17)
+
 ## Run
 
 ```
