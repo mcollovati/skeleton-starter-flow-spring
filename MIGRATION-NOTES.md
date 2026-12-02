@@ -25,7 +25,7 @@ fix.
 | # | Where in the guide | Gap |
 |---|---|---|
 | G6 | Call Functions of Frontend Modules | Does not say the module must **export** the functions; a global-object connector builds fine and fails in the browser (`this.init is not a function`) |
-| G9 | Replace String JavaScript (table, `addDynamicImport`) | `import('/served/url.js')` worked as a string but **fails the bundle build** once declared; in dev mode the page hangs, the error is only in the server log |
+| G9 | Replace String JavaScript (table, `addDynamicImport`) | `import('/served/url.js')` worked as a string but **fails the bundle build** once declared; in dev mode the error page names only the Vite error |
 | G12 | Find the Calls / Handle Add-Ons | Strings with ids (UUIDs) are not flagged after one or three uses; the reader pastes a fallback that never matches. Under `strict` the whole view fails (G21) |
 | G1 | Find the Calls | Chart and `LitRenderer` warnings have no frame of the application, no JavaScript text and no hint of the replacement |
 | G2 | Find the Calls | `setShortcutListenOnElement` is logged as `JsFunction.of` from Flow internals, with a method named `uidlWriterEncodeChanges()` |
@@ -42,7 +42,7 @@ fix.
 | G5 | Find the Calls | "Ready to paste" declarations need renaming and parameter types |
 | G7 | Call Functions of Frontend Modules | Does not say whether to keep the `@JsModule` of the connector (removing it works) |
 | G11 | Replace String JavaScript (table) | `withArguments` → `@JsFunctionParameterNames` not mentioned |
-| G13 | Handle Add-Ons | No way given to check whether a newer add-on version is ready |
+| G13 | Handle Add-Ons | No way given to check whether a newer add-on version is ready (release notes, docs and issue tracker first, then the `warn` run) |
 | G14 | Handle Add-Ons | An add-on with no warnings is not known to be safe |
 | G8 | Declare Lit Renderer Templates | `${select}` → `${functions.select}` deserves a before/after |
 | G22 | Switch to the Strict Mode | Worker blocks show only in the worker's console |
@@ -204,8 +204,12 @@ Gaps:
   now bundled code, so Vite resolves the import at build time and fails:
   `[UNRESOLVED_IMPORT] Could not resolve '/js/report-extras.js' in
   src/main/frontend/generated/vaadin-js-definitions.js`. In development mode
-  this happens after a DevTools restart: the dev bundle build fails, the
-  error is only in the server log, and the browser waits forever on the page.
+  the dev bundle build fails when the application starts or after a DevTools
+  restart. A new request then gets a page with the Vite error (it says "The
+  Vite dev server failed to start" and shows the terminal color codes as
+  text); a page that was already open stays as it was and does not reload.
+  (An earlier note here said the page hangs; a retest on 2026-12-02 showed
+  the error page.)
   The guide's table only links to "Dynamic Imports", which says to use a
   `Frontend/` path, but not that a served URL no longer works. Moving the
   file to `src/main/frontend` and importing `Frontend/report-extras.js` works.
@@ -281,9 +285,20 @@ Gaps:
   view more than once (or restart and check that a warning does not come
   back) before trusting a fallback.
 - **G13. "Check whether a newer version supports a strict Content Security
-  Policy" gives no way to check.** Neither add-on says anything about it in
-  its description. In practice the reader has to upgrade and repeat the `warn`
-  run. The guide could say so.
+  Policy" gives no way to check.** The guide could list the ways, in order:
+  first the add-on's release notes, changelog, documentation or issue tracker, where a
+  maintainer would say so; then, to confirm, upgrade and repeat the `warn`
+  run (and the production test for code that runs only in the browser, see
+  G14). Example: vaadin-fullcalendar closed "Make new
+  strict CSP work with JsCallback" (stefanuebe/vaadin-fullcalendar#479) and
+  merged it on master after 8.0.1 (checked 2026-12-02), so the next release
+  should fix the `Function()` block, but the 8.0.1 release notes say nothing
+  yet. flow-viritin 3.10.0 has no GitHub release notes, and its repository
+  does not mention a Content Security Policy. In this exercise the JARs were
+  also checked: neither newer version references
+  `com.vaadin.flow.js.JsDefinition`. That check is not reliable on its own:
+  an add-on can also become ready by dropping its string JavaScript without
+  declaring anything.
 - **G14. A browser-only add-on is invisible until the last step.**
   vaadin-fullcalendar logs nothing in `warn` mode. The guide does say that
   `warn` cannot see `eval()`/`new Function` in frontend files, but under
