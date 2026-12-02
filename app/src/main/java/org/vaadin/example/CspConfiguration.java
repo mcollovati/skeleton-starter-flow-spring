@@ -1,0 +1,40 @@
+package org.vaadin.example;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import com.vaadin.flow.server.ContentSecurityPolicy;
+import com.vaadin.flow.server.VaadinServiceInitListener;
+
+/**
+ * Sources that the application needs beyond Vaadin's strict policy.
+ */
+@Configuration
+public class CspConfiguration {
+
+    @Bean
+    VaadinServiceInitListener contentSecurityPolicySources() {
+        return event -> event.addIndexHtmlRequestListener(response -> {
+            ContentSecurityPolicy policy = response
+                    .getContentSecurityPolicy();
+            if (policy != null) { // null unless contentSecurityPolicy is strict
+                // Google Fonts stylesheet of the app shell
+                policy.addSources("style-src", "https://fonts.googleapis.com");
+                policy.addSources("font-src", "https://fonts.gstatic.com");
+                // External image on the reports view
+                policy.addSources("img-src", "https://picsum.photos");
+                // OpenStreetMap IFrame on the reports view. frame-src is not
+                // in the default policy, so it falls back to default-src
+                // 'self' until it is set: keep 'self' when creating it.
+                policy.addSources("frame-src", "'self'",
+                        "https://www.openstreetmap.org");
+                // maplibre style and tiles
+                policy.addSources("connect-src",
+                        "https://demotiles.maplibre.org");
+                // Moved from SecurityHeadersFilter, which must not set the
+                // header any more
+                policy.addSources("frame-ancestors", "'self'");
+            }
+        });
+    }
+}

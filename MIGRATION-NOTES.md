@@ -297,3 +297,34 @@ Gaps:
   policy only in production mode. The guide says to run browser tests against
   a production build, but the sentence before it reads as if `strict` in
   development mode were enough for the Java side and the frontend files alike.
+
+## Step 9: Allow external resources
+
+`CspConfiguration` adds, in an `IndexHtmlRequestListener` as in
+the reference page: the Google Fonts stylesheet and fonts, the external image,
+the OpenStreetMap IFrame, maplibre's style/tile host, and `frame-ancestors
+'self'`. `SecurityHeadersFilter` no longer sets `Content-Security-Policy`.
+Checked in step 10.
+
+Gaps:
+
+- **G17. Adding a directive that the default policy does not have drops the
+  `default-src` fallback.** `addSources()` creates a missing directive with
+  only the given sources. The default policy has no `frame-src`, so frames
+  fall back to `default-src 'self'`; `addSources("frame-src",
+  "https://www.openstreetmap.org")` alone would block same-origin frames. The
+  guide names the IFrame case but its only example is `connect-src`, which
+  exists. Say: for a directive not in the default policy (`frame-src`,
+  `media-src`, `manifest-src`, `child-src`), add `'self'` too if the page
+  needs it.
+- **G18. Your own CSP directives have nowhere to go, except for Spring
+  Security.** The guide says to remove any other code that sets the header.
+  The application's filter set `frame-ancestors 'self'`. The guide only
+  explains moving directives for Spring Security; one sentence that the same
+  listener is the place for directives such as `frame-ancestors` or
+  `upgrade-insecure-requests` would cover filters and reverse proxies too.
+- **G19. The order of the steps leaves a gap.** This step says to remove the
+  other header now, but `getContentSecurityPolicy()` is `null` until the mode
+  is `strict`, so a build deployed between this step and step 10 sends no
+  `frame-ancestors` at all. Either move the removal into "Switch to the
+  Strict Mode", or say that both changes go out together.

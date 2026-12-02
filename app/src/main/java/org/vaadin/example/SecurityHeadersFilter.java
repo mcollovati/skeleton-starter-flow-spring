@@ -11,8 +11,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Security headers that the application set before the migration, including
- * a Content-Security-Policy that only restricts framing.
+ * Security headers of the application. The Content-Security-Policy header is
+ * now sent by Vaadin; its frame-ancestors directive moved to
+ * CspConfiguration.
  */
 @Component
 public class SecurityHeadersFilter extends OncePerRequestFilter {
@@ -21,8 +22,6 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
             HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        response.setHeader("Content-Security-Policy",
-                "frame-ancestors 'self'");
         response.setHeader("X-Content-Type-Options", "nosniff");
         filterChain.doFilter(request, response);
     }
