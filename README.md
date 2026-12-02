@@ -185,7 +185,29 @@ policy is report-only, so the violation has been logged but no further action
 has been taken." instead of the older `[Report Only]` prefix. The test accepts
 both.
 
-Not tested: development mode (the PR sends nothing there).
+### Development mode
+
+Tested 2026-12-02 on `15c13e1e44` with `spring-boot:run` (precompiled dev
+bundle, no Vite) and `CspDevModeIT`, which checks an application that is
+already running (see Running). **7 of 7 cases pass** (the 6 new cases and
+`configurer-warn` for comparison). The application, the inline listener script
+and the dev tools work in every case.
+
+| Case | `Content-Security-Policy` | `-Report-Only` | Nonce on scripts | Listener sees | Violations in the browser |
+|---|---|---|---|---|---|
+| `warn-vaadin-only` | none | none | none | nonce + policy (not sent) | none |
+| `warn-report-uri` | none | none | none | nonce + policy with `report-uri` (not sent) | none |
+| `warn-existing-report-only` | none | the app's `default-src 'self'` | none | nonce + policy (not sent) | 33 reported, none blocked; no warning (the check is only in production mode) |
+| `warn-existing-enforced` | the app's `frame-ancestors 'self'` | none | none | nonce + policy (not sent) | none |
+| `off-vaadin-only` | none | none | none | `null` / `null` | none |
+| `configurer-warn-report-only` | none | Spring's | Spring's | Spring nonce, policy `null` | reported only: the `eval` of `vaadin-development-mode-detector` and the image |
+| `configurer-warn` (enforced, for comparison) | Spring's | none | Spring's | Spring nonce, policy `null` | blocked: the same `eval` (`EvalError` caught by the detector) and the image |
+
+This is what the Javadoc of the PR says: in development mode, Vaadin sends no
+policy and does not put its own nonce on the scripts, and a nonce provided by
+Spring Security is used in every mode. With the configurer and `reportOnly()`,
+the dev tools run, and the browser only reports the `eval` of the usage
+statistics detector, which the enforced policy blocks.
 
 ### Findings
 
@@ -238,3 +260,15 @@ Run the tests of one case (production mode, Playwright with headless Chromium;
 
 `CspCaseIT` checks the case the application was started with. Every case
 needs its own run.
+
+`CspDevModeIT` checks the report-only cases (and `configurer-warn`) in
+development mode. It is skipped in the runs above. Start the application in
+one terminal, then run the test in another:
+
+```
+./mvnw spring-boot:run -Dcsp.case=warn-vaadin-only
+./mvnw -Pit failsafe:integration-test failsafe:verify -Dit.test=CspDevModeIT -Dit.devMode=true -Dcsp.case=warn-vaadin-only
+```
+
+Call the failsafe goals directly, not the `verify` phase: the phase would
+build the production bundle and start another application.

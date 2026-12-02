@@ -1,0 +1,237 @@
+package org.vaadin.example;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.vaadin.example.security.Cases;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.options.WaitForSelectorState;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/**
+ * Checks the cases of vaadin/flow#27612 in development mode, against an
+ * application that is already running with {@code spring-boot:run} (dev
+ * bundle, no Vite). Skipped unless {@code -Dit.devMode=true}, so the
+ * production runs of {@code -Pit verify} ignore it. See README.md.
+ */
+public class CspDevModeIT {
+
+    private static final String CASE = System.getProperty("csp.case",
+            Cases.VAADIN_ONLY);
+    private static final String BASE = "http://localhost:"
+            + System.getProperty("it.port", "8080");
+    private static final String CSP = "Content-Security-Policy";
+    private static final String CSP_REPORT_ONLY = "Content-Security-Policy-Report-Only";
+    private static final Pattern SCRIPT_TAG = Pattern.compile("<script[^>]*>");
+    private static final Pattern NONCE_ATTR = Pattern
+            .compile(" nonce=\"([^\"]+)\"");
+    private static final Pattern NONCE_SOURCE = Pattern
+            .compile("'nonce-([^']+)'");
+
+    private static Playwright playwright;
+    private static Browser browser;
+
+    @BeforeAll
+    static void startBrowser() {
+        assumeTrue(Boolean.getBoolean("it.devMode"),
+                "only with -Dit.devMode=true");
+        playwright = Playwright.create();
+        browser = playwright.chromium()
+                .launch(new BrowserType.LaunchOptions().setHeadless(true));
+        System.out.println("=== CSP case (development mode): " + CASE);
+    }
+
+    @AfterAll
+    static void stopBrowser() {
+        if (browser != null) {
+            browser.close();
+        }
+        if (playwright != null) {
+            playwright.close();
+        }
+    }
+
+    @Test
+    void headersAndNonce() throws Exception {
+        HttpResponse<String> response = fetch("/");
+        assertEquals(200, response.statusCode());
+        List<String> enforced = response.headers().allValues(CSP);
+        List<String> reportOnly = response.headers().allValues(CSP_REPORT_ONLY);
+        Set<String> scriptNonces = scriptNonces(response.body());
+        String nonceMeta = meta(response.body(), "csp-nonce-of-vaadin");
+        String policyMeta = meta(response.body(), "csp-policy-of-vaadin");
+        System.out.println("  / enforced=" + enforced + " reportOnly="
+                + reportOnly + " scriptNonces=" + scriptNonces);
+        System.out.println("  listener: nonce=" + nonceMeta + " policy="
+                + policyMeta);
+
+        switch (CASE) {
+        case Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI -> {
+            // No policy of Vaadin in development mode, and its nonce is not
+            // put on the scripts, but the listener gets both
+            assertEquals(List.of(), enforced);
+            assertEquals(List.of(), reportOnly);
+            assertEquals(Set.of("<none>"), scriptNonces);
+            assertNotEquals("null", nonceMeta);
+            assertNotEquals("null", policyMeta);
+        }
+        case Cases.WARN_EXISTING_REPORT_ONLY -> {
+            assertEquals(List.of(), enforced);
+            assertEquals(List.of(ExistingHeaderFilter.REPORT_ONLY_POLICY),
+                    reportOnly);
+            assertEquals(Set.of("<none>"), scriptNonces);
+        }
+        case Cases.WARN_EXISTING_ENFORCED -> {
+            assertEquals(List.of(ExistingHeaderFilter.ENFORCED_POLICY),
+                    enforced);
+            assertEquals(List.of(), reportOnly);
+            assertEquals(Set.of("<none>"), scriptNonces);
+        }
+        case Cases.OFF_VAADIN_ONLY -> {
+            assertEquals(List.of(), enforced);
+            assertEquals(List.of(), reportOnly);
+            assertEquals(Set.of("<none>"), scriptNonces);
+            assertEquals("null", nonceMeta);
+            assertEquals("null", policyMeta);
+        }
+        case Cases.CONFIGURER_WARN_REPORT_ONLY -> {
+            // The provided nonce is put on the scripts in development mode
+            // too
+            assertEquals(List.of(), enforced);
+            assertEquals(1, reportOnly.size());
+            assertEquals(Set.of(nonceOf(reportOnly.get(0))), scriptNonces);
+            assertEquals("null", policyMeta);
+        }
+        case Cases.CONFIGURER_WARN -> {
+            // For comparison: the enforced policy of the configurer
+            assertEquals(1, enforced.size());
+            assertEquals(List.of(), reportOnly);
+            assertEquals(Set.of(nonceOf(enforced.get(0))), scriptNonces);
+        }
+        default -> throw new IllegalStateException(
+                "No development mode expectations for " + CASE);
+        }
+    }
+
+    @Test
+    void runsInBrowser() {
+        try (BrowserContext context = browser.newContext()) {
+            Page page = context.newPage();
+            List<String> violations = new ArrayList<>();
+            page.onConsoleMessage(message -> {
+                if (message.text().contains("Content Security Policy")) {
+                    violations.add(message.text());
+                }
+            });
+            List<String> errors = new ArrayList<>();
+            page.onPageError(e -> errors.add(e.split("\n")[0]));
+            page.navigate(BASE + "/");
+            boolean ran = clickRoundTrip(page);
+            Object listenerScriptRan = page
+                    .evaluate("() => window.listenerScriptRan === true");
+            page.waitForTimeout(2000);
+            Object devTools = page.evaluate(
+                    "() => !!document.querySelector('vaadin-dev-tools')");
+            System.out.println("  in browser: roundTrip=" + ran
+                    + " listenerScript=" + listenerScriptRan + " devTools="
+                    + devTools + " violations=" + violations.size()
+                    + " pageErrors=" + errors);
+            violations.stream().distinct()
+                    .forEach(v -> System.out.println("    " + firstLine(v)));
+            assertTrue(ran, "round trip");
+            assertEquals(true, listenerScriptRan, "inline listener script");
+            if (!CASE.equals(Cases.CONFIGURER_WARN)) {
+                assertEquals(List.of(), violations.stream()
+                        .filter(v -> !isReportOnly(v)).toList(),
+                        "nothing is blocked");
+            }
+        }
+    }
+
+    @Test
+    void noWarningAboutExistingHeader() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            fetch("/");
+        }
+        String body = fetch(Cases.WARNINGS_PATH).body();
+        System.out.println("  warnings of IndexHtmlRequestHandler: " + body);
+        assertTrue(!body.contains("Content-Security-Policy-Report-Only"),
+                "no warning in development mode, the header is not sent");
+    }
+
+    private static String firstLine(String text) {
+        String line = text.lines().findFirst().orElse("");
+        return line.length() > 220 ? line.substring(0, 220) + "..." : line;
+    }
+
+    private static boolean isReportOnly(String violation) {
+        return violation.startsWith("[Report Only]")
+                || violation.contains("The policy is report-only");
+    }
+
+    private static boolean clickRoundTrip(Page page) {
+        try {
+            page.waitForSelector("#round-trip",
+                    new Page.WaitForSelectorOptions().setTimeout(20000));
+            page.click("#round-trip");
+            page.waitForSelector("#round-trip-result:has-text('answered')",
+                    new Page.WaitForSelectorOptions().setTimeout(10000)
+                            .setState(WaitForSelectorState.VISIBLE));
+            return true;
+        } catch (com.microsoft.playwright.TimeoutError e) {
+            return false;
+        }
+    }
+
+    private static String meta(String body, String name) {
+        Matcher matcher = Pattern.compile("<meta name=\"" + name
+                + "\" content=\"([^\"]*)\"").matcher(body);
+        assertTrue(matcher.find(), "no meta " + name);
+        return org.jsoup.parser.Parser.unescapeEntities(matcher.group(1),
+                true);
+    }
+
+    private static String nonceOf(String policy) {
+        Matcher matcher = NONCE_SOURCE.matcher(policy);
+        assertTrue(matcher.find(), "no nonce in " + policy);
+        return matcher.group(1);
+    }
+
+    private static Set<String> scriptNonces(String body) {
+        Set<String> nonces = new LinkedHashSet<>();
+        Matcher scripts = SCRIPT_TAG.matcher(body);
+        while (scripts.find()) {
+            Matcher nonce = NONCE_ATTR.matcher(scripts.group());
+            nonces.add(nonce.find() ? nonce.group(1) : "<none>");
+        }
+        return nonces;
+    }
+
+    private static HttpResponse<String> fetch(String path) throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(
+                    HttpRequest.newBuilder(URI.create(BASE + path)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+    }
+}
