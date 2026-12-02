@@ -15,10 +15,15 @@ import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
  * it enforces the policy. Spring Security still creates the nonce, so Vaadin
  * sends no policy of its own: a page in the strict mode is sent without an
  * enforced policy.
+ * <p>
+ * With {@code vaadin.contentSecurityPolicy=warn} (profile
+ * {@code configurer-warn-report-only}), this is what the Javadoc of the
+ * configurer suggests for the warn mode since vaadin/flow#27612.
  */
 @Configuration
 @EnableWebSecurity
-@Profile(Cases.CONFIGURER_REPORT_ONLY)
+@Profile({ Cases.CONFIGURER_REPORT_ONLY,
+        Cases.CONFIGURER_WARN_REPORT_ONLY })
 public class ConfigurerReportOnlySecurity {
 
     @Bean

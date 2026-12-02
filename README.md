@@ -2,7 +2,10 @@
 
 Reproducer for [vaadin/flow#27471](https://github.com/vaadin/flow/pull/27471),
 "use Spring Security nonce for strict Content Security Policy" (branch
-`feat/csp-spring-security-nonce`).
+`feat/csp-spring-security-nonce`). The cases of the follow-up
+[vaadin/flow#27612](https://github.com/vaadin/flow/pull/27612) (report-only
+policy in the `warn` mode) are in
+[their own section](#report-only-policy-in-the-warn-mode-vaadinflow27612).
 
 With the PR, when a Spring Security filter chain has a Content Security Policy,
 Spring Security creates a nonce for each request. Vaadin in the strict mode puts
@@ -121,21 +124,98 @@ Status after the retest on `b6e3f83ae8`:
    runs from a string is still blocked by the policy in these modes (the
    `executeJs(String)` button), as the Javadoc says.
 
+## Report-only policy in the warn mode (vaadin/flow#27612)
+
+[vaadin/flow#27612](https://github.com/vaadin/flow/pull/27612) (branch
+`feat/csp-warn-report-only`, on top of #27471): in production mode, the `warn`
+mode sends the strict policy of Vaadin as `Content-Security-Policy-Report-Only`,
+with a nonce on the scripts. The browser reports what the strict mode would
+block, but blocks nothing. A report-only header that the response already has
+is kept, and a warning is logged once. An enforced header of the application is
+left alone. With Spring Security, the application asks for the report-only
+policy itself (`config -> config.reportOnly()`).
+
+### Cases
+
+| `csp.case` | Configuration | Mode | What it checks |
+|---|---|---|---|
+| `warn-vaadin-only` | `VaadinOnlySecurity` | `warn` | Vaadin sends its policy as report-only |
+| `warn-report-uri` | `VaadinOnlySecurity` + `PageInfoListener` | `warn` | The listener adds `report-uri /csp-report`, the browser posts its reports there |
+| `warn-existing-report-only` | `VaadinOnlySecurity` + `ExistingHeaderFilter` | `warn` | A servlet filter sets `Content-Security-Policy-Report-Only: default-src 'self'` before Vaadin |
+| `warn-existing-enforced` | `VaadinOnlySecurity` + `ExistingHeaderFilter` | `warn` | A servlet filter sets `Content-Security-Policy: frame-ancestors 'self'` before Vaadin |
+| `off-vaadin-only` | `VaadinOnlySecurity` | `off` | Nothing changes: no policy, no nonce |
+| `configurer-warn-report-only` | `ConfigurerReportOnlySecurity` | `warn` | `contentSecurityPolicy(policy -> {}, config -> config.reportOnly())`, as the Javadoc of the configurer says for `warn` |
+
+Test support (only used by these cases): `CspReportController` collects the
+reports at `POST /csp-report` (read with `GET /csp-report`) and lists the
+warnings of `IndexHtmlRequestHandler` at `GET /csp-warnings`.
+`TestSupportSecurity` is a filter chain for only these two paths (no login, no
+CSRF), so it does not change the other cases.
+
+`CspCaseIT` has three more tests for these cases:
+`reportOnly_listenerSeesPolicy`, `reportOnly_browserReportsWithoutBlocking`
+and `reportOnly_existingHeaderWarnedOnce`.
+
+### Results
+
+Tested 2026-12-02 on the PR head `15c13e1e44`, production mode, Spring Boot
+4.2.0, Spring Security 7.2.0, headless Chromium. **6 of 6 new cases pass**,
+and the 13 cases above still pass.
+
+| Case | `Content-Security-Policy` | `-Report-Only` | Nonce on scripts | Listener sees | App runs | Image from 127.0.0.1 | `executeJs(String)` | Warning about the existing header |
+|---|---|---|---|---|---|---|---|---|
+| `warn-vaadin-only` | none | Vaadin's | Vaadin's | nonce + policy (= header) | yes | loads, reported | sent (server warning), runs, `eval` reported | no |
+| `warn-report-uri` | none | Vaadin's + `report-uri /csp-report` | Vaadin's | nonce + policy (= header) | yes | loads, reported, report posted to `/csp-report` | sent, runs, reported | no |
+| `warn-existing-report-only` | none | the app's `default-src 'self'` | **none** | nonce + policy (**not sent**) | yes | loads | sent, runs, reported by the app policy | **once** (for 5+ pages) |
+| `warn-existing-enforced` | the app's `frame-ancestors 'self'` | Vaadin's | Vaadin's | nonce + policy (= header) | yes | loads, reported | sent, runs, reported | no |
+| `off-vaadin-only` | none | none | none | `null` / `null` | yes | loads | sent, runs, nothing reported | no |
+| `configurer-warn-report-only` | none | Spring's (same text) | Spring's | Spring nonce, policy `null` | yes | loads, reported | sent, runs, reported | no |
+
+In `warn-existing-report-only`, the browser reports 16 violations of the
+application's own policy (every inline script and inline style), and blocks
+none. The warning is: *The response already has a
+Content-Security-Policy-Report-Only header, so Vaadin does not send the policy
+of the 'contentSecurityPolicy=warn' setting. Remove the code that sets the
+header to test the policy Vaadin enforces in the strict mode, and adjust it
+through IndexHtmlResponse.getContentSecurityPolicy() in an
+IndexHtmlRequestListener instead.*
+
+The newer Chromium of Playwright writes report-only violations as "... The
+policy is report-only, so the violation has been logged but no further action
+has been taken." instead of the older `[Report Only]` prefix. The test accepts
+both.
+
+Not tested: development mode (the PR sends nothing there).
+
+### Findings
+
+6. (Minor.) In `warn-existing-report-only`, an `IndexHtmlRequestListener` gets
+   a nonce and a policy from `IndexHtmlResponse`, but Vaadin then sends
+   neither: the header check runs after the listeners, the policy is dropped
+   and the nonce is not put on the scripts. A listener that changes the policy
+   (for example adds `report-uri`) has no effect, and a listener that copies the
+   nonce into its own markup gets a value no sent policy has. The Javadoc of
+   `getContentSecurityPolicy()` says that the policy is not sent in this case,
+   but `getContentSecurityPolicyNonce()` does not say that the nonce is not
+   used. Nothing breaks, since no sent policy uses the nonce.
+
 ## Running
 
 The Flow version is `25.5-SNAPSHOT` (Flow `main`). Install the PR branch of
-Flow first, including `flow-client`:
+Flow first, including `flow-client`. #27471 is merged into `main`, so `main`
+is enough for the first 13 cases. The report-only cases need
+`feat/csp-warn-report-only` (vaadin/flow#27612), which also has #27471:
 
 ```
 cd <flow>
-git checkout feat/csp-spring-security-nonce
+git checkout feat/csp-warn-report-only
 mvn install -DskipTests -pl flow-bom,flow-server,flow-client,flow-build-tools,flow-push,flow-data,flow-html-components,flow-lit-template,flow-polymer-template,flow-react,flow-dnd,flow-webpush,flow-plugins/flow-plugin-base,flow-plugins/flow-maven-plugin,vaadin-dev-server,vaadin-spring,flow-devloop-daemon -am
 ```
 
 A newer remote `25.5-SNAPSHOT` can win over a local install. To be safe,
 install the branch with its own version (`mvn versions:set
--DnewVersion=25.5.csp-nonce-SNAPSHOT -DprocessAllModules` in a separate
-worktree) and run the reproducer with `-Dflow.version=25.5.csp-nonce-SNAPSHOT`.
+-DnewVersion=25.5.csp-ro-SNAPSHOT -DprocessAllModules` in a separate
+worktree) and run the reproducer with `-Dflow.version=25.5.csp-ro-SNAPSHOT`.
 That is how the results above were made.
 
 If the build fails with `Provider ... FeatureFlagProvider not found`, a broken

@@ -1,5 +1,7 @@
 package org.vaadin.example.security;
 
+import java.util.List;
+
 /**
  * The names of the Spring profiles. Each one turns on one security
  * configuration class of this package. See README.md for what each case
@@ -56,6 +58,66 @@ public final class Cases {
      * Two filter chains: /api/** with its own policy, Vaadin without one.
      */
     public static final String TWO_CHAINS = "two-chains";
+
+    // ------------------------------------------------- vaadin/flow#27612
+    // Report-only policy in the warn mode
+
+    /**
+     * Spring Security without a policy,
+     * {@code vaadin.contentSecurityPolicy=warn}: Vaadin sends its strict
+     * policy as {@code Content-Security-Policy-Report-Only}.
+     */
+    public static final String WARN_VAADIN_ONLY = "warn-vaadin-only";
+
+    /**
+     * Same as {@link #WARN_VAADIN_ONLY}, and the listener adds
+     * {@code report-uri /csp-report} to the policy of Vaadin.
+     */
+    public static final String WARN_REPORT_URI = "warn-report-uri";
+
+    /**
+     * Same as {@link #WARN_VAADIN_ONLY}, and a servlet filter sets a
+     * {@code Content-Security-Policy-Report-Only} header before Vaadin: Vaadin
+     * keeps it and logs a warning once.
+     */
+    public static final String WARN_EXISTING_REPORT_ONLY = "warn-existing-report-only";
+
+    /**
+     * Same as {@link #WARN_VAADIN_ONLY}, and a servlet filter sets an enforced
+     * {@code Content-Security-Policy} header: Vaadin leaves it and sends its
+     * report-only policy next to it.
+     */
+    public static final String WARN_EXISTING_ENFORCED = "warn-existing-enforced";
+
+    /**
+     * Spring Security without a policy,
+     * {@code vaadin.contentSecurityPolicy=off}: nothing changes, no policy and
+     * no nonce.
+     */
+    public static final String OFF_VAADIN_ONLY = "off-vaadin-only";
+
+    /**
+     * The configurer with {@code reportOnly()} and
+     * {@code vaadin.contentSecurityPolicy=warn}, as the Javadoc of the
+     * configurer suggests for the warn mode.
+     */
+    public static final String CONFIGURER_WARN_REPORT_ONLY = "configurer-warn-report-only";
+
+    /** The warn cases where Vaadin sends its own report-only policy. */
+    public static final List<String> WARN_VAADIN_POLICY = List.of(
+            WARN_VAADIN_ONLY, WARN_REPORT_URI, WARN_EXISTING_ENFORCED);
+
+    /** The cases of vaadin/flow#27612. */
+    public static final List<String> REPORT_ONLY_CASES = List.of(
+            WARN_VAADIN_ONLY, WARN_REPORT_URI, WARN_EXISTING_REPORT_ONLY,
+            WARN_EXISTING_ENFORCED, OFF_VAADIN_ONLY,
+            CONFIGURER_WARN_REPORT_ONLY);
+
+    /** The path of the report collector, see {@code CspReportController}. */
+    public static final String REPORT_PATH = "/csp-report";
+
+    /** Lists the warnings of IndexHtmlRequestHandler, see {@code CspReportController}. */
+    public static final String WARNINGS_PATH = "/csp-warnings";
 
     /** The path that {@link #CONFIGURER_MATCHER} sends no policy for. */
     public static final String NO_POLICY_PATH = "no-policy";

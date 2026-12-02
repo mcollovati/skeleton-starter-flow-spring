@@ -4,7 +4,9 @@ import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.vaadin.example.security.Cases;
 
 import com.vaadin.flow.server.ContentSecurityPolicy;
 import com.vaadin.flow.server.ServiceInitEvent;
@@ -17,6 +19,10 @@ import com.vaadin.flow.server.VaadinServiceInitListener;
  * <p>
  * The script sets {@code window.listenerScriptRan}. Vaadin puts the nonce on
  * it, so it runs when the nonce is the one of the policy that is sent.
+ * <p>
+ * In the {@code warn-report-uri} case, it also adds
+ * {@code report-uri /csp-report} to the policy of Vaadin, as the Javadoc of the
+ * warn mode suggests (vaadin/flow#27612).
  */
 @Component
 public class PageInfoListener implements VaadinServiceInitListener {
@@ -24,11 +30,20 @@ public class PageInfoListener implements VaadinServiceInitListener {
     private static final Logger LOGGER = LoggerFactory
             .getLogger(PageInfoListener.class);
 
+    private final boolean addReportUri;
+
+    public PageInfoListener(Environment environment) {
+        addReportUri = environment.matchesProfiles(Cases.WARN_REPORT_URI);
+    }
+
     @Override
     public void serviceInit(ServiceInitEvent event) {
         event.addIndexHtmlRequestListener(response -> {
             String nonce = response.getContentSecurityPolicyNonce();
             ContentSecurityPolicy policy = response.getContentSecurityPolicy();
+            if (addReportUri && policy != null) {
+                policy.setDirective("report-uri", Cases.REPORT_PATH);
+            }
             LOGGER.info("Bootstrap page {}: nonce={}, policy of Vaadin={}",
                     response.getVaadinRequest().getPathInfo(), nonce, policy);
 

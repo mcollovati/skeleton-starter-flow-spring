@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.vaadin.example.ExistingHeaderFilter;
 import org.vaadin.example.security.Cases;
 import org.vaadin.example.security.ConfigurerCustomSecurity;
 import org.vaadin.example.security.HeadersFrameAncestorsSecurity;
@@ -31,6 +32,7 @@ import com.microsoft.playwright.options.WaitForSelectorState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -114,11 +116,52 @@ public class CspCaseIT {
                         "the configurer replaces http.headers(): " + policy);
             }
         }
-        case Cases.CONFIGURER_REPORT_ONLY -> {
+        case Cases.CONFIGURER_REPORT_ONLY, Cases.CONFIGURER_WARN_REPORT_ONLY -> {
             assertEquals(List.of(), enforced,
                     "no enforced policy, Vaadin does not send its own");
             assertEquals(1, reportOnly.size());
             assertNonceMatches(reportOnly.get(0), scriptNonces);
+            assertTrue(reportOnly.get(0)
+                    .startsWith("default-src 'self'; script-src"),
+                    "the strict policy of Vaadin: " + reportOnly.get(0));
+        }
+        // vaadin/flow#27612: the warn mode sends the strict policy of Vaadin
+        // as report-only
+        case Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI -> {
+            assertEquals(List.of(), enforced, "nothing enforced in warn");
+            assertEquals(1, reportOnly.size(), "one report-only policy");
+            assertNonceMatches(reportOnly.get(0), scriptNonces);
+            assertTrue(reportOnly.get(0)
+                    .startsWith("default-src 'self'; script-src"),
+                    "the strict policy of Vaadin: " + reportOnly.get(0));
+            assertEquals(CASE.equals(Cases.WARN_REPORT_URI),
+                    reportOnly.get(0)
+                            .contains("report-uri " + Cases.REPORT_PATH),
+                    "report-uri added by the listener: " + reportOnly.get(0));
+        }
+        case Cases.WARN_EXISTING_ENFORCED -> {
+            assertEquals(List.of(ExistingHeaderFilter.ENFORCED_POLICY),
+                    enforced, "the enforced policy of the app is left alone");
+            assertEquals(1, reportOnly.size(), "one report-only policy");
+            assertNonceMatches(reportOnly.get(0), scriptNonces);
+            assertTrue(reportOnly.get(0)
+                    .startsWith("default-src 'self'; script-src"),
+                    "the strict policy of Vaadin: " + reportOnly.get(0));
+        }
+        case Cases.WARN_EXISTING_REPORT_ONLY -> {
+            assertEquals(List.of(), enforced);
+            assertEquals(List.of(ExistingHeaderFilter.REPORT_ONLY_POLICY),
+                    reportOnly,
+                    "the report-only policy of the app is kept, Vaadin "
+                            + "does not send its own");
+            // No policy of Vaadin is sent, so no nonce on the scripts
+            assertEquals(Set.of("<none>"), scriptNonces);
+        }
+        case Cases.OFF_VAADIN_ONLY -> {
+            assertEquals(List.of(), enforced);
+            assertEquals(List.of(), reportOnly);
+            assertEquals(Set.of("<none>"), scriptNonces,
+                    "no nonce in the off mode");
         }
         case Cases.HEADERS_LEGACY -> {
             assertEquals(List.of(HeadersLegacySecurity.POLICY), enforced);
@@ -218,7 +261,9 @@ public class CspCaseIT {
                                 + violations);
                 assertEquals(expectedInlineScriptToRun, listenerScriptRan,
                         "inline script of the listener on " + path);
-                if (expectedInlineScriptToRun) {
+                if (expectedInlineScriptToRun
+                        && !CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY)) {
+                    // warn-existing-report-only: reported, not blocked
                     assertEquals(List.of(), violations.stream()
                             .filter(v -> v.contains("script")).toList(),
                             "script violations on " + path);
@@ -243,7 +288,11 @@ public class CspCaseIT {
             boolean expected = switch (CASE) {
             // No img-src restriction (or none enforced)
             case Cases.CONFIGURER_CUSTOM, Cases.CONFIGURER_REPORT_ONLY,
-                    Cases.HEADERS_FRAME_ANCESTORS, Cases.HEADERS_NONCE -> true;
+                    Cases.HEADERS_FRAME_ANCESTORS, Cases.HEADERS_NONCE,
+                    Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI,
+                    Cases.WARN_EXISTING_REPORT_ONLY,
+                    Cases.WARN_EXISTING_ENFORCED, Cases.OFF_VAADIN_ONLY,
+                    Cases.CONFIGURER_WARN_REPORT_ONLY -> true;
             default -> false;
             };
             assertEquals(expected, loaded);
@@ -278,6 +327,20 @@ public class CspCaseIT {
                 // As the PR says: the configurer policy blocks it here
                 assertEquals(false, ran);
             }
+            if (Cases.REPORT_ONLY_CASES.contains(CASE)) {
+                // vaadin/flow#27612: warn and off send it, and a report-only
+                // policy does not block it
+                assertTrue(serverResult.startsWith("sent"), serverResult);
+                assertEquals(true, ran, "executeJs(String) ran");
+                if (!CASE.equals(Cases.OFF_VAADIN_ONLY)) {
+                    // The report-only policy (of Vaadin, of Spring Security
+                    // or of the app filter) has no 'unsafe-eval': reported
+                    assertTrue(violations.stream()
+                            .anyMatch(v -> isReportOnly(v)
+                                    && v.contains("unsafe-eval")),
+                            "eval reported: " + violations);
+                }
+            }
         }
     }
 
@@ -298,11 +361,119 @@ public class CspCaseIT {
                     new Page.WaitForSelectorOptions().setTimeout(15000));
             System.out.println("  login flow ok, violations="
                     + violations.size());
-            if (!CASE.equals(Cases.HEADERS_LEGACY)) {
+            if (!CASE.equals(Cases.HEADERS_LEGACY)
+                    && !CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY)) {
                 assertEquals(List.of(), violations.stream()
                         .filter(v -> v.contains("script")).toList());
             }
         }
+    }
+
+    // ------------------------------------------- report-only (flow#27612)
+
+    @Test
+    void reportOnly_listenerSeesPolicy() throws Exception {
+        if (!Cases.REPORT_ONLY_CASES.contains(CASE)) {
+            return;
+        }
+        HttpResponse<String> response = fetch("/");
+        String nonceMeta = meta(response.body(), "csp-nonce-of-vaadin");
+        String policyMeta = meta(response.body(), "csp-policy-of-vaadin");
+        System.out.println("  listener: nonce=" + nonceMeta + " policy="
+                + policyMeta);
+        switch (CASE) {
+        case Cases.OFF_VAADIN_ONLY -> {
+            assertEquals("null", nonceMeta);
+            assertEquals("null", policyMeta);
+        }
+        case Cases.CONFIGURER_WARN_REPORT_ONLY -> {
+            // Provided nonce: Vaadin has no policy of its own
+            assertEquals("null", policyMeta);
+            assertEquals(Set.of(nonceMeta), scriptNonces(response.body()));
+        }
+        default -> {
+            // The warn mode now gives the listener the nonce and the policy
+            assertNotEquals("null", nonceMeta);
+            assertNotEquals("null", policyMeta);
+            if (CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY)) {
+                // Finding 6: the listener gets a nonce and a policy, but
+                // the policy is not sent and the nonce is not put on the
+                // scripts (the header check runs after the listeners)
+                assertEquals(Set.of("<none>"),
+                        scriptNonces(response.body()));
+            } else {
+                assertEquals(Set.of(nonceMeta),
+                        scriptNonces(response.body()));
+            }
+            if (Cases.WARN_VAADIN_POLICY.contains(CASE)) {
+                assertEquals(List.of(policyMeta), response.headers()
+                        .allValues(CSP_REPORT_ONLY),
+                        "the header is the policy the listener saw");
+            }
+        }
+        }
+    }
+
+    @Test
+    void reportOnly_browserReportsWithoutBlocking() throws Exception {
+        if (!Cases.REPORT_ONLY_CASES.contains(CASE)) {
+            return;
+        }
+        try (BrowserContext context = browser.newContext()) {
+            Page page = context.newPage();
+            List<String> violations = collectViolations(page);
+            page.navigate(BASE + "/");
+            assertTrue(clickRoundTrip(page), "the application runs");
+            page.waitForTimeout(1500);
+            System.out.println("  violations=" + violations.size());
+            violations.stream().limit(5)
+                    .forEach(v -> System.out.println("    " + v));
+            assertEquals(List.of(), violations.stream()
+                    .filter(v -> !isReportOnly(v)).toList(),
+                    "nothing is blocked");
+            if (CASE.equals(Cases.OFF_VAADIN_ONLY)) {
+                assertEquals(List.of(), violations);
+            } else if (CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY)) {
+                // default-src 'self' of the app: inline scripts reported
+                assertTrue(violations.stream()
+                        .anyMatch(v -> v.contains("inline script")),
+                        "inline scripts reported: " + violations);
+            } else {
+                // The image from 127.0.0.1 is outside img-src
+                assertTrue(violations.stream()
+                        .anyMatch(v -> v.contains("127.0.0.1")
+                                && v.contains("img-src")),
+                        "image reported: " + violations);
+                assertEquals(List.of(), violations.stream()
+                        .filter(v -> v.contains("script")).toList(),
+                        "the policy allows the scripts of Vaadin");
+            }
+        }
+        if (CASE.equals(Cases.WARN_REPORT_URI)) {
+            HttpResponse<String> reports = fetch(Cases.REPORT_PATH);
+            System.out.println("  reports at " + Cases.REPORT_PATH + ": "
+                    + reports.body());
+            assertEquals(200, reports.statusCode());
+            assertTrue(reports.body().contains("127.0.0.1"),
+                    "the collector got the image report: " + reports.body());
+        }
+    }
+
+    @Test
+    void reportOnly_existingHeaderWarnedOnce() throws Exception {
+        if (!Cases.REPORT_ONLY_CASES.contains(CASE)) {
+            return;
+        }
+        for (int i = 0; i < 3; i++) {
+            assertEquals(200, fetch("/").statusCode());
+        }
+        HttpResponse<String> response = fetch(Cases.WARNINGS_PATH);
+        assertEquals(200, response.statusCode());
+        String body = response.body();
+        System.out.println("  warnings of IndexHtmlRequestHandler: " + body);
+        long count = countOf(body, "Content-Security-Policy-Report-Only");
+        assertEquals(CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY) ? 1 : 0,
+                count, "warnings about an existing report-only header");
     }
 
     // ---------------------------------------------------------------- helpers
@@ -352,6 +523,30 @@ public class CspCaseIT {
             nonces.add(nonce.find() ? nonce.group(1) : "<none>");
         }
         return nonces;
+    }
+
+    private static String meta(String body, String name) {
+        Matcher matcher = Pattern.compile("<meta name=\"" + name
+                + "\" content=\"([^\"]*)\"").matcher(body);
+        assertTrue(matcher.find(), "no meta " + name);
+        return org.jsoup.parser.Parser.unescapeEntities(matcher.group(1),
+                true);
+    }
+
+    // Older Chromium starts the message with "[Report Only]", newer adds
+    // "The policy is report-only, so the violation has been logged ..."
+    private static boolean isReportOnly(String violation) {
+        return violation.startsWith("[Report Only]")
+                || violation.contains("The policy is report-only");
+    }
+
+    private static long countOf(String text, String part) {
+        long count = 0;
+        for (int i = text.indexOf(part); i >= 0; i = text.indexOf(part,
+                i + part.length())) {
+            count++;
+        }
+        return count;
     }
 
     private static HttpResponse<String> fetch(String path) throws Exception {

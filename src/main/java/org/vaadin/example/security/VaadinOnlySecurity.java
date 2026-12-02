@@ -14,10 +14,15 @@ import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
  * Spring Security without a Content Security Policy. Spring Security creates
  * no nonce, so Vaadin creates its own and sends its own policy (production
  * mode only). (Same as with no Spring Security at all.)
+ * <p>
+ * Also used by the cases of vaadin/flow#27612 in the warn and off modes:
+ * Vaadin sends its policy as report-only (warn) or nothing (off).
  */
 @Configuration
 @EnableWebSecurity
-@Profile(Cases.VAADIN_ONLY)
+@Profile({ Cases.VAADIN_ONLY, Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI,
+        Cases.WARN_EXISTING_REPORT_ONLY, Cases.WARN_EXISTING_ENFORCED,
+        Cases.OFF_VAADIN_ONLY })
 public class VaadinOnlySecurity {
 
     @Bean
