@@ -95,25 +95,31 @@ public class CspDevModeIT {
 
         switch (CASE) {
         case Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI -> {
-            // No policy of Vaadin in development mode, and its nonce is not
-            // put on the scripts, but the listener gets both
+            // Since 07aa51f125: the report-only policy of Vaadin is sent in
+            // development mode too, with its nonce on the scripts
             assertEquals(List.of(), enforced);
-            assertEquals(List.of(), reportOnly);
-            assertEquals(Set.of("<none>"), scriptNonces);
-            assertNotEquals("null", nonceMeta);
-            assertNotEquals("null", policyMeta);
+            assertEquals(List.of(policyMeta), reportOnly,
+                    "the header is the policy the listener saw");
+            assertEquals(Set.of(nonceMeta), scriptNonces);
+            assertEquals(Set.of(nonceOf(reportOnly.get(0))), scriptNonces);
+            assertEquals(CASE.equals(Cases.WARN_REPORT_URI),
+                    reportOnly.get(0)
+                            .contains("report-uri " + Cases.REPORT_PATH));
         }
         case Cases.WARN_EXISTING_REPORT_ONLY -> {
+            // The header of the app is kept, the policy of Vaadin is not
+            // sent and its nonce is not put on the scripts
             assertEquals(List.of(), enforced);
             assertEquals(List.of(ExistingHeaderFilter.REPORT_ONLY_POLICY),
                     reportOnly);
             assertEquals(Set.of("<none>"), scriptNonces);
+            assertNotEquals("null", nonceMeta);
         }
         case Cases.WARN_EXISTING_ENFORCED -> {
             assertEquals(List.of(ExistingHeaderFilter.ENFORCED_POLICY),
                     enforced);
-            assertEquals(List.of(), reportOnly);
-            assertEquals(Set.of("<none>"), scriptNonces);
+            assertEquals(List.of(policyMeta), reportOnly);
+            assertEquals(Set.of(nonceMeta), scriptNonces);
         }
         case Cases.OFF_VAADIN_ONLY -> {
             assertEquals(List.of(), enforced);
@@ -142,7 +148,7 @@ public class CspDevModeIT {
     }
 
     @Test
-    void runsInBrowser() {
+    void runsInBrowser() throws Exception {
         try (BrowserContext context = browser.newContext()) {
             Page page = context.newPage();
             List<String> violations = new ArrayList<>();
@@ -181,18 +187,37 @@ public class CspDevModeIT {
                         .filter(v -> !isReportOnly(v)).toList(),
                         "nothing is blocked");
             }
+            if (Cases.WARN_VAADIN_POLICY.contains(CASE)
+                    || CASE.equals(Cases.CONFIGURER_WARN_REPORT_ONLY)) {
+                // The report-only policy works in development mode: the
+                // image from another origin is reported
+                assertTrue(violations.stream()
+                        .anyMatch(v -> v.contains("127.0.0.1")
+                                && v.contains("img-src")),
+                        "image reported: " + violations);
+            }
+        }
+        if (CASE.equals(Cases.WARN_REPORT_URI)) {
+            String reports = fetch(Cases.REPORT_PATH).body();
+            System.out.println("  reports at " + Cases.REPORT_PATH + ": "
+                    + firstLine(reports));
+            assertTrue(reports.contains("127.0.0.1"),
+                    "the collector got the image report: " + reports);
         }
     }
 
     @Test
-    void noWarningAboutExistingHeader() throws Exception {
+    void existingReportOnlyHeaderWarnedOnce() throws Exception {
         for (int i = 0; i < 3; i++) {
             fetch("/");
         }
         String body = fetch(Cases.WARNINGS_PATH).body();
         System.out.println("  warnings of IndexHtmlRequestHandler: " + body);
-        assertTrue(!body.contains("Content-Security-Policy-Report-Only"),
-                "no warning in development mode, the header is not sent");
+        // Since 07aa51f125, warn checks the header in development mode too
+        long count = body.split("Content-Security-Policy-Report-Only",
+                -1).length - 1;
+        assertEquals(CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY) ? 1 : 0,
+                count, "warnings about an existing report-only header");
     }
 
     private static String firstLine(String text) {

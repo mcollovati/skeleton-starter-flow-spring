@@ -127,7 +127,8 @@ Status after the retest on `b6e3f83ae8`:
 ## Report-only policy in the warn mode (vaadin/flow#27612)
 
 [vaadin/flow#27612](https://github.com/vaadin/flow/pull/27612) (branch
-`feat/csp-warn-report-only`, on top of #27471): in production mode, the `warn`
+`feat/csp-warn-report-only`, on top of #27471): in production and development
+mode (development mode since `07aa51f125`), the `warn`
 mode sends the strict policy of Vaadin as `Content-Security-Policy-Report-Only`,
 with a nonce on the scripts. The browser reports what the strict mode would
 block, but blocks nothing. A report-only header that the response already has
@@ -160,7 +161,8 @@ and `reportOnly_existingHeaderWarnedOnce`.
 
 Tested 2026-12-02 on the PR head `15c13e1e44`, production mode, Spring Boot
 4.2.0, Spring Security 7.2.0, headless Chromium. **6 of 6 new cases pass**,
-and the 13 cases above still pass.
+and the 13 cases above still pass. Retested on `07aa51f125` (development mode
+change and merge of `main`): all 19 cases pass, with the same results.
 
 | Case | `Content-Security-Policy` | `-Report-Only` | Nonce on scripts | Listener sees | App runs | Image from 127.0.0.1 | `executeJs(String)` | Warning about the existing header |
 |---|---|---|---|---|---|---|---|---|
@@ -187,46 +189,44 @@ both.
 
 ### Development mode
 
-Tested 2026-12-02 on `15c13e1e44` with `spring-boot:run` (precompiled dev
+The point of the report-only policy in the `warn` mode is to catch client-side
+violations while developing. The first version of the PR (`15c13e1e44`) sent
+it only in production mode. After the review comment, `07aa51f125` sends it in
+development mode too, with the nonce of Vaadin on the scripts. The `strict`
+mode still sends its enforced policy only in production mode.
+
+Tested 2026-12-02 on `07aa51f125` with `spring-boot:run` (precompiled dev
 bundle, no Vite) and `CspDevModeIT`, which checks an application that is
 already running (see Running). **7 of 7 cases pass** (the 6 new cases and
 `configurer-warn` for comparison). The application, the inline listener script
 and the dev tools work in every case.
 
-| Case | `Content-Security-Policy` | `-Report-Only` | Nonce on scripts | Listener sees | Violations in the browser |
+| Case | `Content-Security-Policy` | `-Report-Only` | Nonce on scripts | Listener sees | Reports in the browser |
 |---|---|---|---|---|---|
-| `warn-vaadin-only` | none | none | none | nonce + policy (not sent) | none |
-| `warn-report-uri` | none | none | none | nonce + policy with `report-uri` (not sent) | none |
-| `warn-existing-report-only` | none | the app's `default-src 'self'` | none | nonce + policy (not sent) | 33 reported, none blocked; no warning (the check is only in production mode) |
-| `warn-existing-enforced` | the app's `frame-ancestors 'self'` | none | none | nonce + policy (not sent) | none |
+| `warn-vaadin-only` | none | Vaadin's | Vaadin's | nonce + policy (= header) | the `eval` of `vaadin-development-mode-detector`, the image |
+| `warn-report-uri` | none | Vaadin's + `report-uri` | Vaadin's | nonce + policy (= header) | the same, and the collector gets them |
+| `warn-existing-report-only` | none | the app's `default-src 'self'` | none | nonce + policy (not sent) | 35 of the app's policy, none blocked; the warning is logged once |
+| `warn-existing-enforced` | the app's `frame-ancestors 'self'` | Vaadin's | Vaadin's | nonce + policy (= header) | the `eval` of the detector, the image |
 | `off-vaadin-only` | none | none | none | `null` / `null` | none |
-| `configurer-warn-report-only` | none | Spring's | Spring's | Spring nonce, policy `null` | reported only: the `eval` of `vaadin-development-mode-detector` and the image |
+| `configurer-warn-report-only` | none | Spring's | Spring's | Spring nonce, policy `null` | the `eval` of the detector, the image |
 | `configurer-warn` (enforced, for comparison) | Spring's | none | Spring's | Spring nonce, policy `null` | blocked: the same `eval` (`EvalError` caught by the detector) and the image |
 
-This is what the Javadoc of the PR says: in development mode, Vaadin sends no
-policy and does not put its own nonce on the scripts, and a nonce provided by
-Spring Security is used in every mode. With the configurer and `reportOnly()`,
-the dev tools run, and the browser only reports the `eval` of the usage
-statistics detector, which the enforced policy blocks.
+On `15c13e1e44`, the `warn` cases sent no policy in development mode and put no
+nonce on the scripts, and there were no reports and no warning.
 
 ### Development mode with Vite
 
-Should `warn` also send its report-only policy in development mode? The PR
-does not send it, because the dev server and the dev tools need `eval`. That is
-true for an enforced policy, but a report-only policy blocks nothing. To see how
-much it would report, `configurer-warn-report-only` is a good model: Spring
-Security sends the same strict policy as report-only, and the nonce is put on
-the scripts in every mode, which is what `warn` would do.
-
-Tested 2026-12-02 on `15c13e1e44` with `vaadin.frontend.hotdeploy=true` (the
-page loads `@vite/client`). `CspDevModeIT` passes in all 3 cases, and the
-application, the dev tools and Vite work.
+Tested 2026-12-02 with `vaadin.frontend.hotdeploy=true` (the page loads
+`@vite/client`). `CspDevModeIT` passes, and the application, the dev tools and
+Vite work.
 
 | Case | Reports in the browser |
 |---|---|
-| `warn-vaadin-only` | none (no policy, as the PR does today) |
-| `configurer-warn-report-only` | reported, not blocked: an inline event handler, the `eval` of `vaadin-development-mode-detector`, and the image from 127.0.0.1 |
-| `configurer-warn` (enforced) | the same three, blocked |
+| `warn-vaadin-only`, `warn-report-uri`, `warn-existing-enforced` (`07aa51f125`) | reported, not blocked: an inline event handler, the `eval` of `vaadin-development-mode-detector`, and the image from 127.0.0.1. The `report-uri` collector gets them. |
+| `warn-existing-report-only` (`07aa51f125`) | the reports of the app's policy, none blocked |
+| `warn-vaadin-only` (`15c13e1e44`) | none (no policy) |
+| `configurer-warn-report-only` (`15c13e1e44`) | the same three as `warn-vaadin-only` on `07aa51f125`. This case was the model for sending the policy in development mode. |
+| `configurer-warn` (enforced, `15c13e1e44`) | the same three, blocked |
 
 The violation events show where each one comes from:
 
@@ -242,20 +242,29 @@ The inline event handler comes only with Vite: Flow's Vite plugin puts
 this fallback is blocked, so the page does not reload when that script fails to
 load. With the dev bundle, this attribute is not there.
 
-So in development mode, a report-only policy would add two known reports, and
-Vaadin could remove both.
+So in development mode, the report-only policy adds two known reports that do
+not come from the application. Both are filed as
+[vaadin/flow#27627](https://github.com/vaadin/flow/issues/27627).
 
 ### Findings
 
-6. (Minor.) In `warn-existing-report-only`, an `IndexHtmlRequestListener` gets
-   a nonce and a policy from `IndexHtmlResponse`, but Vaadin then sends
-   neither: the header check runs after the listeners, the policy is dropped
-   and the nonce is not put on the scripts. A listener that changes the policy
-   (for example adds `report-uri`) has no effect, and a listener that copies the
-   nonce into its own markup gets a value no sent policy has. The Javadoc of
-   `getContentSecurityPolicy()` says that the policy is not sent in this case,
-   but `getContentSecurityPolicyNonce()` does not say that the nonce is not
-   used. Nothing breaks, since no sent policy uses the nonce.
+6. **Javadoc fixed in `07aa51f125`.** In `warn-existing-report-only`, an
+   `IndexHtmlRequestListener` gets a nonce and a policy from
+   `IndexHtmlResponse`, but Vaadin then sends neither: the header check runs
+   after the listeners, the policy is dropped and the nonce is not put on the
+   scripts. A listener that changes the policy (for example adds `report-uri`)
+   has no effect, and a listener that copies the nonce into its own markup gets
+   a value no sent policy has. Nothing breaks, since no sent policy uses the
+   nonce. The Javadoc of `getContentSecurityPolicyNonce()` now says that the
+   nonce is not used in this case.
+7. **Fixed in `07aa51f125`.** The `warn` mode sent its report-only policy only
+   in production mode, which misses the main use case: seeing the client-side
+   violations in the browser console while developing. Now it is sent in
+   development mode too.
+8. **Filed as vaadin/flow#27627.** In development mode, two pieces of Vaadin's
+   own code are reported: the `eval` of the usage statistics detector (dev
+   bundle and Vite), and the `onerror` attribute on the `vite-devmode.ts` script
+   (Vite only).
 
 ## Running
 
