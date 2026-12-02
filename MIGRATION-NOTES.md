@@ -35,7 +35,8 @@ fix.
 | G15 | Make Add-Ons Compatible | Add-on APIs that take JavaScript from the application (formatters, callbacks) are not covered; a `JsFunction` parameter works |
 | G16 | Make Add-Ons Compatible | `strict` in a development-mode test app does not catch `new Function` in the connector |
 | G19 | Allow External Resources | Removing the old header before switching to `strict` leaves a deployable state with no policy at all |
-| G18 | Allow External Resources | Only Spring Security directives get a "move them here"; a filter's own directives (`frame-ancestors`) do not |
+| G23 | Allow External Resources | Says a Spring Security policy is not applied to the page; since vaadin/flow#27471 Vaadin uses the Spring Security header and its nonce |
+| G18 | Allow External Resources | A filter's own directives (`frame-ancestors`) have no place given to move to |
 | G3 | Replace String JavaScript (table) | `addEventData(String)` with a property path is not logged (and works); only the deprecation warning finds it |
 | G21 | Handle Add-Ons | Does not say that an unsupported add-on call fails the whole view under `strict` |
 | G4 | Replace a Call to executeJs | No example of a call that returns a value |
@@ -372,12 +373,21 @@ Gaps:
   exists. Say: for a directive not in the default policy (`frame-src`,
   `media-src`, `manifest-src`, `child-src`), add `'self'` too if the page
   needs it.
-- **G18. Your own CSP directives have nowhere to go, except for Spring
-  Security.** The guide says to remove any other code that sets the header.
-  The application's filter set `frame-ancestors 'self'`. The guide only
-  explains moving directives for Spring Security; one sentence that the same
+- **G18. Your own CSP directives have nowhere to go.** The guide says to
+  remove any other code that sets the header. The application's filter set
+  `frame-ancestors 'self'`. One sentence that the same
   listener is the place for directives such as `frame-ancestors` or
   `upgrade-insecure-requests` would cover filters and reverse proxies too.
+- **G23. The Spring Security sentence is out of date.** The guide says: "A
+  policy that Spring Security sends doesn't fail the request, but isn't
+  applied to the page either", and links to the reference page "for how to
+  move its directives". Since vaadin/flow#27471 (merged 2026-12-02, after
+  the guide head `83d29e54e0`), when Spring Security configures the
+  `Content-Security-Policy` header, Vaadin uses that header and its nonce
+  for the page. The directives stay in the Spring Security configuration, so
+  there is nothing to move, and "Vaadin has to be the only code that sets the
+  header" is not true for Spring Security either. Not tested in this
+  exercise: the application does not use Spring Security.
 - **G19. The order of the steps leaves a gap.** This step says to remove the
   other header now, but `getContentSecurityPolicy()` is `null` until the mode
   is `strict`, so a build deployed between this step and step 10 sends no
