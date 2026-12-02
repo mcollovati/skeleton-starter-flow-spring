@@ -96,3 +96,32 @@ into the string. Works as the guide describes.
 OK, no gap. (The warn log did not mark this call as "changing values",
 because it only sent two strings; the reader has to spot the concatenation in
 the code, which is easy here.)
+
+## Step 4: Call functions of frontend modules
+
+The sparkline connector (`sparkline.js`) was reached through
+`window.Acme.sparkline`, with `init` on attach and `update` on refresh.
+`update` depends on `init`, so following the guide it is now
+`SparklineConnector extends JsModuleInvokers`, called with
+`Page.executeModuleJs(Class)` from the attach handler, as in the guide's
+example. Works in development mode.
+
+Gaps:
+
+- **G6. The guide does not say that the module has to export the
+  functions.** It says `@JsDefinitionImport` "imports what the module exports
+  … so the module doesn't need to set a global variable", but the connector
+  in the example exports nothing: it is a global object. Following the guide
+  without touching `sparkline.js` compiles and builds, and fails only in the
+  browser console: `this.init is not a function` /
+  `this.update is not a function`. The guide should say: turn the functions of
+  the global object into named exports. Also worth a word: methods of the old
+  object that call each other through `this` (`this.update(...)` inside
+  `init`) must call the function directly (or keep working only because
+  `this` is the module namespace in a `JsModuleInvokers` call, but not in a
+  `@JsDefinitionImport` expression on `JsInvokers`).
+- **G7. The guide does not say what to do with the `@JsModule` that loaded the
+  connector.** The component had `@JsModule("./sparkline.js")`. Removing it
+  works (the module is loaded with the view, as the guide says for
+  `JsModuleInvokers`). Keeping it also works. One sentence would remove the
+  doubt.
