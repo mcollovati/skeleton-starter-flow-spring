@@ -22,15 +22,19 @@ public class CspConfiguration {
                 policy.addSources("style-src", "https://fonts.googleapis.com");
                 policy.addSources("font-src", "https://fonts.gstatic.com");
                 // External image on the reports view
-                policy.addSources("img-src", "https://picsum.photos");
+                policy.addSources("img-src", "https://picsum.photos",
+                        "https://fastly.picsum.photos"); // redirect target
                 // OpenStreetMap IFrame on the reports view. frame-src is not
                 // in the default policy, so it falls back to default-src
                 // 'self' until it is set: keep 'self' when creating it.
                 policy.addSources("frame-src", "'self'",
                         "https://www.openstreetmap.org");
-                // maplibre style and tiles
+                // maplibre style and tiles, its stylesheet from unpkg.com and
+                // its worker, which it creates from a blob: URL
                 policy.addSources("connect-src",
                         "https://demotiles.maplibre.org");
+                policy.addSources("style-src", "https://unpkg.com");
+                policy.addSources("worker-src", "blob:", "https://unpkg.com");
                 // Moved from SecurityHeadersFilter, which must not set the
                 // header any more
                 policy.addSources("frame-ancestors", "'self'");

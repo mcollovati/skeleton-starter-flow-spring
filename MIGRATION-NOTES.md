@@ -328,3 +328,69 @@ Gaps:
   is `strict`, so a build deployed between this step and step 10 sends no
   `frame-ancestors` at all. Either move the removal into "Switch to the
   Strict Mode", or say that both changes go out together.
+
+## Step 10: Switch to the strict mode and test a production build
+
+`vaadin.contentSecurityPolicy=strict`.
+
+Development mode: the `/addons` view fails as a whole (navigation error page)
+because maplibre's marker string (new UUID each time, G12) throws
+`ContentSecurityPolicyViolationException` in the view constructor. As the
+guide says, only the maintainers can fix it; the application drops the
+`addMarker` call and its useless fallback. Then all 30 features work (no
+policy is sent in development mode).
+
+Production build (`java -jar`): the browser console showed
+
+- the external image redirects to `fastly.picsum.photos`, which needs its own
+  `img-src` source;
+- maplibre loads its stylesheet from `unpkg.com` (`style-src`) and its worker
+  from `unpkg.com` and `blob:` (`worker-src`);
+- vaadin-fullcalendar: `Evaluating a string as JavaScript violates … script-src`.
+  Its client compiles server-sent callbacks with `Function('return ' + …)`.
+  Not fixable by the application, as the guide says.
+
+After adding the sources, **29 of 30 features work in production under the
+strict policy**; only vaadin-fullcalendar does not render. Per the guide, the
+application cannot use the `strict` mode until vaadin-fullcalendar is fixed
+(or replaced, or the manual approach is used).
+
+OK:
+
+- A `Content-Security-Policy` header from the old filter makes the page fail
+  in production, as the guide says (checked by putting the header back
+  temporarily): HTTP 500 and `The response already has a
+  Content-Security-Policy header, but the 'contentSecurityPolicy=strict'
+  setting requires Vaadin to send its own policy. Remove the code that sets
+  the header, and adjust the policy through
+  IndexHtmlResponse.getContentSecurityPolicy() …`. Clear message.
+- The optimized production bundle has all declared JavaScript: the
+  `@JsStringFallback` interfaces, which no route references, the add-on's
+  definitions, the `JsModuleInvokers` connectors without `@JsModule` (G7), the
+  app-declared formatter passed into the add-on, the Lit template, the chart
+  function, the `Frontend/` dynamic import.
+- The `@DomEvent` filter needed no change, as the guide says.
+
+Gaps:
+
+- **G20. A browser-side block in an add-on does not name the add-on.** The
+  console error for vaadin-fullcalendar points to
+  `VAADIN/build/vaadin-theme-<hash>.js`, line 2130 of a minified chunk (the
+  add-on's frontend code is bundled into it; the file is served from a `.br`
+  file). The guide says to report it to the maintainers "with the error in
+  the browser console", but the reader first has to find which add-on it is:
+  in practice by the view where it happens, or by searching the chunk. A hint
+  would help (for example: the view and component that fail; development
+  mode does not show it because no policy is sent there).
+- **G21. The guide does not say how an unsupported add-on call fails under
+  `strict`.** The exception is thrown where the add-on makes the call, here
+  in a view constructor, so the whole view fails to open, not only the
+  marker. Worth one sentence in "Handle Add-Ons", next to "Until the add-on is
+  fixed, the application can't use the strict mode". The `strict` exception
+  also still offers the paste-ready `@JsStringFallback` for that string,
+  which cannot work (G12).
+- **G22. Some blocks are only in a worker's console.** maplibre's worker was
+  blocked by `worker-src`; the message is logged in the worker's context. The
+  DevTools console shows it, but a test that collects the page's console
+  messages (as "Keep the `strict` mode in the tests" suggests) does not, and
+  the page only logs `Worker failed to load`. Minor.
