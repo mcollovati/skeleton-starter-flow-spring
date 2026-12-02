@@ -62,6 +62,8 @@ Reviews of the guide:
   the gaps of [MIGRATION-NOTES.md](MIGRATION-NOTES.md), read at `83d29e54e0`
 - [Second review](https://github.com/vaadin/docs/pull/6789#pullrequestreview-6154432021):
   the passages that the fixes below change, read at `e8bdf5d205`
+- [Approval](https://github.com/vaadin/docs/pull/6789#pullrequestreview-6154794408):
+  the guide at `18e633a429` follows both reviews and the fixes below
 
 Issues found with this branch, and their fixes (all merged, and picked to 25.4):
 
