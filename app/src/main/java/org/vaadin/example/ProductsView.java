@@ -43,8 +43,9 @@ public class ProductsView extends VerticalLayout {
         search.getElement().addEventListener("keydown",
                 event -> searched.setText("searched: " + event.getEventData()
                         .get("event.target.value").asString()))
-                .setFilter("event.key === 'Enter'")
-                .addEventData("event.target.value");
+                .setFilterExpression(
+                        JsSnippets.of(SearchEventJs.class).enterKey())
+                .addEventDataPath("event.target.value");
         searched.setId("searched");
         add(new HorizontalLayout(search, searched));
 

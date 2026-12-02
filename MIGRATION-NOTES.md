@@ -185,3 +185,11 @@ Gaps:
   `JsFunction.of(…).withArguments("event")`. The declared method needs
   `@JsFunctionParameterNames("event")`. The warning says so; the guide's table
   row does not. Minor, since the reference page it links covers it.
+
+## Step 6b: Listener filter and event data
+
+The search box uses `setFilterExpression(JsSnippets.of(SearchEventJs.class).enterKey())`
+and `addEventDataPath("event.target.value")`. The event data is still read
+with `getEventData().get("event.target.value")`. Works; the warning is gone.
+
+OK, no new gap (see G3 for `addEventData(String)` not being logged).
