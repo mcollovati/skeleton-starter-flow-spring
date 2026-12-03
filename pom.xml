@@ -12,7 +12,8 @@
 
     <properties>
         <java.version>21</java.version>
-        <vaadin.version>25.4-SNAPSHOT</vaadin.version>
+        <vaadin.version>25.5-SNAPSHOT</vaadin.version>
+        <it.jmxPort>9793</it.jmxPort>
     </properties>
 
     <parent>
@@ -66,6 +67,14 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Flow first, so its version wins over the one of the platform BOM -->
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>flow-bom</artifactId>
+                <version>${vaadin.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>com.vaadin</groupId>
                 <artifactId>vaadin-bom</artifactId>
@@ -79,8 +88,7 @@
     <dependencies>
         <dependency>
             <groupId>com.vaadin</groupId>
-            <!-- Replace artifactId with vaadin-core to use only free components -->
-            <artifactId>vaadin</artifactId>
+            <artifactId>vaadin-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.vaadin</groupId>
@@ -106,11 +114,6 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>com.vaadin</groupId>
-            <artifactId>browserless-test-spring</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>com.microsoft.playwright</groupId>
             <artifactId>playwright</artifactId>
             <version>1.64.0</version>
@@ -127,7 +130,7 @@
             </plugin>
             <plugin>
                 <groupId>com.vaadin</groupId>
-                <artifactId>vaadin-maven-plugin</artifactId>
+                <artifactId>flow-maven-plugin</artifactId>
                 <version>${vaadin.version}</version>
                 <executions>
                     <execution>
@@ -148,6 +151,9 @@
                     <plugin>
                         <groupId>org.springframework.boot</groupId>
                         <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <jmxPort>${it.jmxPort}</jmxPort>
+                        </configuration>
                         <executions>
                             <execution>
                                 <id>start-spring-boot</id>

@@ -28,7 +28,7 @@ import com.microsoft.playwright.options.KeyboardModifier;
 
 /**
  * Checks {@link DomEventFilterView} in a browser while the application runs
- * in production mode with {@code vaadin.csp=strict}. Run with
+ * in production mode with {@code vaadin.contentSecurityPolicy=strict}. Run with
  * {@code mvn -Pit verify}, which starts the application in the
  * pre-integration-test phase.
  * <p>
@@ -197,9 +197,9 @@ class DomEventFilterIT {
     @Test
     void f9_runtimeStringFilterIsRefused() {
         assertThat(page.locator("#setup-F9"))
-                .hasAttribute("data-outcome", "CspViolationException");
+                .hasAttribute("data-outcome", "ContentSecurityPolicyViolationException");
         assertThat(page.locator("#f9-outcome"))
-                .hasText("setFilter: CspViolationException");
+                .hasText("setFilter: ContentSecurityPolicyViolationException");
         // The refused filter is not set, but the listener stays registered
         page.locator("#f9-button").click();
         assertThat(page.locator("#f9-out")).hasText("clicks=1");
@@ -235,5 +235,103 @@ class DomEventFilterIT {
         // element
         page.locator("#f11-button").click();
         assertThat(page.locator("#f11-out")).hasText("button=1 outer=1");
+    }
+
+    // vaadin/flow#27635: setFilterByProperty(String)
+
+    private static final Locator.ClickOptions SHIFT = new Locator.ClickOptions()
+            .setModifiers(List.of(KeyboardModifier.SHIFT));
+    private static final Locator.ClickOptions ALT = new Locator.ClickOptions()
+            .setModifiers(List.of(KeyboardModifier.ALT));
+
+    @Test
+    void f12_eventPath() {
+        assertThat(page.locator("#f12-outcome"))
+                .hasText("OK filter=event.shiftKey");
+        page.locator("#f12-button").click();
+        page.locator("#f12-button").click(SHIFT);
+        assertThat(page.locator("#f12-out")).hasText("shift clicks=1");
+    }
+
+    @Test
+    void f13_elementPathWithOptionalChainingDecidesPreventDefault() {
+        assertThat(page.locator("#f13-outcome"))
+                .hasText("OK filter=element.dataset?.locked");
+        Locator checkbox = page.locator("#f13-checkbox");
+        checkbox.click(new Locator.ClickOptions().setForce(true));
+        assertThat(page.locator("#f13-out")).hasText("locked clicks=1");
+        assertFalse(checkbox.isChecked(), "checked while locked");
+
+        page.locator("#f13-unlock").click();
+        assertThat(checkbox).not().hasAttribute("data-locked", "yes");
+        checkbox.click(new Locator.ClickOptions().setForce(true));
+        assertTrue(checkbox.isChecked(), "not checked after unlock");
+        page.waitForTimeout(500);
+        assertThat(page.locator("#f13-out")).hasText("locked clicks=1");
+    }
+
+    @Test
+    void f14_optionalChainingOnNullDoesNotThrow() {
+        assertThat(page.locator("#f14-outcome")).hasText(
+                "OK filter=element.firstElementChild?.dataset.on");
+        // A child without data-on: undefined, not sent
+        page.locator("#f14-button").click();
+        // No child: null?.dataset.on is undefined, not a TypeError
+        page.locator("#f14-remove").click();
+        assertThat(page.locator("#f14-button b")).hasCount(0);
+        page.locator("#f14-button").click();
+        page.locator("#f14-add").click();
+        assertThat(page.locator("#f14-button b"))
+                .hasAttribute("data-on", "x");
+        page.locator("#f14-button").click();
+        assertThat(page.locator("#f14-out")).hasText("clicks=1");
+    }
+
+    @Test
+    void f15_notPropertyPathsAreRefusedAndTheFilterStays() {
+        for (int i = 1; i <= 10; i++) {
+            assertThat(page.locator("#setup-F15-" + i)).hasAttribute(
+                    "data-outcome", "IllegalArgumentException");
+        }
+        assertThat(page.locator("#f15-filter")).hasText("filter=event.shiftKey");
+        page.locator("#f15-button").click();
+        page.locator("#f15-button").click(SHIFT);
+        assertThat(page.locator("#f15-out")).hasText("shift clicks=1");
+    }
+
+    @Test
+    void f16_nullClearsTheFilter() {
+        assertThat(page.locator("#f16-outcome")).hasText("OK filter=null");
+        page.locator("#f16-button").click();
+        assertThat(page.locator("#f16-out")).hasText("clicks=1");
+    }
+
+    @Test
+    void f17_pathReplacesDeclaredFilter() {
+        assertThat(page.locator("#f17-outcome"))
+                .hasText("OK filter=event.shiftKey");
+        page.locator("#f17-button").click(ALT);
+        page.locator("#f17-button").click(SHIFT);
+        assertThat(page.locator("#f17-out")).hasText("shift clicks=1");
+    }
+
+    @Test
+    void f18_declaredFilterReplacesPath() {
+        assertThat(page.locator("#f18-outcome")).hasText("OK filter=null");
+        page.locator("#f18-button").click(SHIFT);
+        page.locator("#f18-button").click(ALT);
+        assertThat(page.locator("#f18-out")).hasText("alt clicks=1");
+    }
+
+    @Test
+    void f19_filterChangedAfterTheListenerIsInTheBrowser() {
+        assertThat(page.locator("#f19-filter")).hasText("filter=event.shiftKey");
+        page.locator("#f19-button").click(SHIFT);
+        assertThat(page.locator("#f19-out")).hasText("clicks=1");
+        page.locator("#f19-switch").click();
+        assertThat(page.locator("#f19-filter")).hasText("filter=event.altKey");
+        page.locator("#f19-button").click(SHIFT);
+        page.locator("#f19-button").click(ALT);
+        assertThat(page.locator("#f19-out")).hasText("clicks=2");
     }
 }
