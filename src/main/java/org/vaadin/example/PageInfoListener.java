@@ -33,7 +33,8 @@ public class PageInfoListener implements VaadinServiceInitListener {
     private final boolean addReportUri;
 
     public PageInfoListener(Environment environment) {
-        addReportUri = environment.matchesProfiles(Cases.WARN_REPORT_URI);
+        addReportUri = environment.matchesProfiles(Cases.WARN_REPORT_URI,
+                Cases.STRICT_REPORT_URI);
     }
 
     @Override

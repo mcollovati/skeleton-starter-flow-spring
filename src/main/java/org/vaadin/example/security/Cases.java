@@ -113,6 +113,36 @@ public final class Cases {
             WARN_EXISTING_ENFORCED, OFF_VAADIN_ONLY,
             CONFIGURER_WARN_REPORT_ONLY);
 
+    // ------------------------------------------------- vaadin/flow#27612
+    // Report-only policy in the strict mode in development mode
+    // (vaadin.contentSecurityPolicy=strict, the default of application.properties)
+
+    /**
+     * Same as {@link #WARN_REPORT_URI}, in the strict mode: in development
+     * mode the policy with {@code report-uri} is sent as report-only.
+     */
+    public static final String STRICT_REPORT_URI = "strict-report-uri";
+
+    /**
+     * Same as {@link #WARN_EXISTING_REPORT_ONLY}, in the strict mode: in
+     * development mode Vaadin keeps the header and logs a warning once.
+     */
+    public static final String STRICT_EXISTING_REPORT_ONLY = "strict-existing-report-only";
+
+    /**
+     * Same as {@link #WARN_EXISTING_ENFORCED}, in the strict mode: in
+     * development mode Vaadin sends its report-only policy next to it. In
+     * production mode the request fails with an IllegalStateException.
+     */
+    public static final String STRICT_EXISTING_ENFORCED = "strict-existing-enforced";
+
+    /**
+     * The strict cases where Vaadin sends its own report-only policy in
+     * development mode ({@link #VAADIN_ONLY} is the strict mode too).
+     */
+    public static final List<String> STRICT_DEV_VAADIN_POLICY = List.of(
+            VAADIN_ONLY, STRICT_REPORT_URI, STRICT_EXISTING_ENFORCED);
+
     /** The path of the report collector, see {@code CspReportController}. */
     public static final String REPORT_PATH = "/csp-report";
 

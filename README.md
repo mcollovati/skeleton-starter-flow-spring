@@ -320,6 +320,60 @@ Notes:
   mode, `IndexHtmlRequestHandler` sets `window.Vaadin.developmentMode = true`,
   and the detector only calls `isMinified()` when that value is not set.
 
+## Report-only policy in the strict mode in development mode (vaadin/flow#27612)
+
+After the proposal in
+[vaadin/flow#27612 (comment)](https://github.com/vaadin/flow/pull/27612#issuecomment-7370241922),
+`48a5f90fe3` and `1a614f06dd` make the strict mode send its policy as
+`Content-Security-Policy-Report-Only` in development mode, with the nonce on
+the scripts. Production mode does not change: the enforced header, and an
+`IllegalStateException` if the response already has one.
+
+### Cases
+
+The strict mode is the default of `application.properties`, so `vaadin-only`
+is the strict mode without anything else. The new cases are the strict
+versions of the `warn` cases:
+
+| Case | Same as | What it adds |
+|---|---|---|
+| `strict-report-uri` | `warn-report-uri` | the listener adds `report-uri /csp-report` |
+| `strict-existing-report-only` | `warn-existing-report-only` | a servlet filter sets `Content-Security-Policy-Report-Only: default-src 'self'` |
+| `strict-existing-enforced` | `warn-existing-enforced` | a servlet filter sets `Content-Security-Policy: frame-ancestors 'self'` |
+
+`configurer` (enforced) and `configurer-report-only` are the strict mode with a
+nonce from Spring Security.
+
+### Results
+
+Tested 2026-12-03 on `1a614f06dd`, with `CspDevModeIT`. #27629 is not in this
+build, so the `eval` of the usage statistics detector is still reported
+(vaadin/flow#27627).
+
+| Case | `Content-Security-Policy` | `-Report-Only` | Nonce on scripts | Reports in the browser |
+|---|---|---|---|---|
+| `vaadin-only` | none | Vaadin's | Vaadin's | the `eval` of the detector, the image |
+| `strict-report-uri` | none | Vaadin's + `report-uri` | Vaadin's | the same, and the collector gets them |
+| `strict-existing-report-only` | none | the app's `default-src 'self'` | none | 35 of the app's policy, none blocked; the warning is logged once and names `contentSecurityPolicy=strict` |
+| `strict-existing-enforced` | the app's `frame-ancestors 'self'` | Vaadin's | Vaadin's | the `eval` of the detector, the image; no `IllegalStateException` |
+| `configurer-report-only` | none | Spring's | Spring's | the `eval` of the detector, the image |
+| `configurer` (enforced) | Spring's | none | Spring's | blocked: the `eval` of the detector (usage statistics do not run) and the image |
+| `warn-vaadin-only` (check) | none | Vaadin's | Vaadin's | the `eval` of the detector, the image |
+
+- **Dev bundle (the prebuilt one):** 7 of 7 cases pass. The application, the
+  inline listener script and the dev tools work in every case.
+- **Vite:** the same results, plus the inline `onerror` handler on
+  `vite-devmode.ts` (#27627). 6 of 7 cases pass. The 7th, `configurer`
+  (enforced), fails `viteEntryPointFailureReloads` as expected: the policy
+  blocks the `onerror` handler, so the page does not reload when
+  `vite-devmode.ts` fails to load. This is the same as on `07aa51f125`, and
+  #27629 fixes it. With the report-only policies, the reload works.
+- With the enforced policy of Spring Security (`configurer`), the dev tools
+  and the round trip still work in development mode. Only the code of the
+  usage statistics is blocked, which #27629 fixes.
+- On `07aa51f125` (before the change), the strict mode sent no header in
+  development mode and put no nonce on the scripts.
+
 ## Running
 
 The Flow version is `25.5-SNAPSHOT` (Flow `main`). Install the PR branch of
@@ -343,6 +397,10 @@ If the build fails with `Provider ... FeatureFlagProvider not found`, a broken
 local install of a component snapshot is in `~/.m2`. Run with a separate local
 repository that reads the rest from `~/.m2`:
 `-Dmaven.repo.local=<dir> -Dmaven.repo.local.tail=$HOME/.m2/repository`.
+`maven.repo.local.tail` and the `MAVEN_ARGS` variable need Maven 3.9, but the
+wrapper is Maven 3.8.4, which ignores them without a message and then runs a
+`25.5-SNAPSHOT` from `~/.m2`. Use `mvn` 3.9 instead of `./mvnw` for these
+runs.
 
 Run one case by hand, then open http://localhost:8080/:
 

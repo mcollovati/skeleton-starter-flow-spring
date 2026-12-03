@@ -30,7 +30,8 @@ import org.vaadin.example.security.Cases;
  * </ul>
  */
 @Configuration
-@Profile({ Cases.WARN_EXISTING_REPORT_ONLY, Cases.WARN_EXISTING_ENFORCED })
+@Profile({ Cases.WARN_EXISTING_REPORT_ONLY, Cases.WARN_EXISTING_ENFORCED,
+        Cases.STRICT_EXISTING_REPORT_ONLY, Cases.STRICT_EXISTING_ENFORCED })
 public class ExistingHeaderFilter {
 
     /** The report-only policy of the application. */
@@ -43,7 +44,8 @@ public class ExistingHeaderFilter {
     FilterRegistrationBean<Filter> existingCspHeaderFilter(
             org.springframework.core.env.Environment environment) {
         boolean reportOnly = environment
-                .matchesProfiles(Cases.WARN_EXISTING_REPORT_ONLY);
+                .matchesProfiles(Cases.WARN_EXISTING_REPORT_ONLY,
+                        Cases.STRICT_EXISTING_REPORT_ONLY);
         Filter filter = new Filter() {
             @Override
             public void doFilter(ServletRequest request,

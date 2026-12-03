@@ -22,7 +22,8 @@ import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
 @EnableWebSecurity
 @Profile({ Cases.VAADIN_ONLY, Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI,
         Cases.WARN_EXISTING_REPORT_ONLY, Cases.WARN_EXISTING_ENFORCED,
-        Cases.OFF_VAADIN_ONLY })
+        Cases.OFF_VAADIN_ONLY, Cases.STRICT_REPORT_URI,
+        Cases.STRICT_EXISTING_REPORT_ONLY, Cases.STRICT_EXISTING_ENFORCED })
 public class VaadinOnlySecurity {
 
     @Bean

@@ -94,19 +94,24 @@ public class CspDevModeIT {
                 + policyMeta);
 
         switch (CASE) {
-        case Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI -> {
+        case Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI, Cases.VAADIN_ONLY,
+                Cases.STRICT_REPORT_URI -> {
             // Since 07aa51f125: the report-only policy of Vaadin is sent in
-            // development mode too, with its nonce on the scripts
+            // development mode too, with its nonce on the scripts. Since
+            // 48a5f90fe3 the strict mode does the same in development mode
             assertEquals(List.of(), enforced);
             assertEquals(List.of(policyMeta), reportOnly,
                     "the header is the policy the listener saw");
             assertEquals(Set.of(nonceMeta), scriptNonces);
             assertEquals(Set.of(nonceOf(reportOnly.get(0))), scriptNonces);
-            assertEquals(CASE.equals(Cases.WARN_REPORT_URI),
+            assertEquals(
+                    CASE.equals(Cases.WARN_REPORT_URI)
+                            || CASE.equals(Cases.STRICT_REPORT_URI),
                     reportOnly.get(0)
                             .contains("report-uri " + Cases.REPORT_PATH));
         }
-        case Cases.WARN_EXISTING_REPORT_ONLY -> {
+        case Cases.WARN_EXISTING_REPORT_ONLY,
+                Cases.STRICT_EXISTING_REPORT_ONLY -> {
             // The header of the app is kept, the policy of Vaadin is not
             // sent and its nonce is not put on the scripts
             assertEquals(List.of(), enforced);
@@ -115,7 +120,9 @@ public class CspDevModeIT {
             assertEquals(Set.of("<none>"), scriptNonces);
             assertNotEquals("null", nonceMeta);
         }
-        case Cases.WARN_EXISTING_ENFORCED -> {
+        case Cases.WARN_EXISTING_ENFORCED, Cases.STRICT_EXISTING_ENFORCED -> {
+            // In the strict mode, no IllegalStateException in development
+            // mode: the report-only policy does not replace the header
             assertEquals(List.of(ExistingHeaderFilter.ENFORCED_POLICY),
                     enforced);
             assertEquals(List.of(policyMeta), reportOnly);
@@ -128,15 +135,16 @@ public class CspDevModeIT {
             assertEquals("null", nonceMeta);
             assertEquals("null", policyMeta);
         }
-        case Cases.CONFIGURER_WARN_REPORT_ONLY -> {
+        case Cases.CONFIGURER_WARN_REPORT_ONLY,
+                Cases.CONFIGURER_REPORT_ONLY -> {
             // The provided nonce is put on the scripts in development mode
-            // too
+            // too, and Vaadin sends no policy of its own in any mode
             assertEquals(List.of(), enforced);
             assertEquals(1, reportOnly.size());
             assertEquals(Set.of(nonceOf(reportOnly.get(0))), scriptNonces);
             assertEquals("null", policyMeta);
         }
-        case Cases.CONFIGURER_WARN -> {
+        case Cases.CONFIGURER_WARN, Cases.CONFIGURER -> {
             // For comparison: the enforced policy of the configurer
             assertEquals(1, enforced.size());
             assertEquals(List.of(), reportOnly);
@@ -188,13 +196,16 @@ public class CspDevModeIT {
                     .forEach(e -> System.out.println("    " + e));
             assertTrue(ran, "round trip");
             assertEquals(true, listenerScriptRan, "inline listener script");
-            if (!CASE.equals(Cases.CONFIGURER_WARN)) {
+            if (!CASE.equals(Cases.CONFIGURER_WARN)
+                    && !CASE.equals(Cases.CONFIGURER)) {
                 assertEquals(List.of(), violations.stream()
                         .filter(v -> !isReportOnly(v)).toList(),
                         "nothing is blocked");
             }
             if (Cases.WARN_VAADIN_POLICY.contains(CASE)
-                    || CASE.equals(Cases.CONFIGURER_WARN_REPORT_ONLY)) {
+                    || Cases.STRICT_DEV_VAADIN_POLICY.contains(CASE)
+                    || CASE.equals(Cases.CONFIGURER_WARN_REPORT_ONLY)
+                    || CASE.equals(Cases.CONFIGURER_REPORT_ONLY)) {
                 // The report-only policy works in development mode: the
                 // image from another origin is reported
                 assertTrue(violations.stream()
@@ -203,7 +214,8 @@ public class CspDevModeIT {
                         "image reported: " + violations);
             }
         }
-        if (CASE.equals(Cases.WARN_REPORT_URI)) {
+        if (CASE.equals(Cases.WARN_REPORT_URI)
+                || CASE.equals(Cases.STRICT_REPORT_URI)) {
             String reports = fetch(Cases.REPORT_PATH).body();
             System.out.println("  reports at " + Cases.REPORT_PATH + ": "
                     + firstLine(reports));
@@ -272,11 +284,20 @@ public class CspDevModeIT {
         }
         String body = fetch(Cases.WARNINGS_PATH).body();
         System.out.println("  warnings of IndexHtmlRequestHandler: " + body);
-        // Since 07aa51f125, warn checks the header in development mode too
+        // Since 07aa51f125, warn checks the header in development mode too,
+        // and since 48a5f90fe3 strict does as well
         long count = body.split("Content-Security-Policy-Report-Only",
                 -1).length - 1;
-        assertEquals(CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY) ? 1 : 0,
-                count, "warnings about an existing report-only header");
+        boolean existing = CASE.equals(Cases.WARN_EXISTING_REPORT_ONLY)
+                || CASE.equals(Cases.STRICT_EXISTING_REPORT_ONLY);
+        assertEquals(existing ? 1 : 0, count,
+                "warnings about an existing report-only header");
+        if (existing) {
+            // Since 1a614f06dd the warning names the mode
+            String mode = CASE.startsWith("strict") ? "strict" : "warn";
+            assertTrue(body.contains("=" + mode + "'"),
+                    "the warning names the " + mode + " mode: " + body);
+        }
     }
 
     private static String firstLine(String text) {
