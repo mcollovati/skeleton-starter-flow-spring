@@ -125,7 +125,6 @@ public class ProductsView extends VerticalLayout {
     }
 
     private static void markList(Div list, String color) {
-        list.getElement().executeJs(
-                "this.style.outline = '2px solid " + color + "'");
+        list.getElement().executeJs(OutlineJs.class).setOutlineColor(color);
     }
 }
