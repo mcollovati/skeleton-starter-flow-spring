@@ -9,12 +9,14 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.vaadin.flow.server.ContentSecurityPolicy;
+
 import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
 
 /**
- * Spring Security for the application. Before the migration, the
- * application sends no Content Security Policy. Its only header for the
- * browser is X-Frame-Options, which restricts framing.
+ * Spring Security for the application. It sends Vaadin's strict Content
+ * Security Policy, with the nonce that Spring Security creates for each
+ * request.
  */
 @Configuration
 @EnableWebSecurity
@@ -22,14 +24,14 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) {
-        // Only pages of the same origin can show the application in a frame
-        http.headers(headers -> headers
-                .frameOptions(frameOptions -> frameOptions.sameOrigin()));
-        // Scripts that the reports view loads from the server
-        http.authorizeHttpRequests(
-                auth -> auth.requestMatchers("/js/**").permitAll());
-        http.with(vaadin(), vaadin -> vaadin.loginView(LoginView.class));
+        http.with(vaadin(), vaadin -> vaadin.loginView(LoginView.class)
+                .contentSecurityPolicy(SecurityConfig::addSources));
         return http.build();
+    }
+
+    private static void addSources(ContentSecurityPolicy policy) {
+        // Replaces the X-Frame-Options header of the old configuration
+        policy.addSources("frame-ancestors", "'self'");
     }
 
     @Bean
