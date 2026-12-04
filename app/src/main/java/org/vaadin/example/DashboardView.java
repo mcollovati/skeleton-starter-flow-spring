@@ -17,6 +17,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 @Route(value = "", layout = MainLayout.class)
@@ -38,8 +39,8 @@ public class DashboardView extends VerticalLayout {
         xAxis.setCategories("North", "South", "East", "West");
         conf.addxAxis(xAxis);
         conf.addSeries(new ListSeries("Stock", 120, 80, 45, 160));
-        conf.getTooltip().setFormatter(
-                "function() { return this.x + ': ' + this.y + ' units'; }");
+        conf.getTooltip().setFormatterFunction(
+                JsSnippets.of(ChartFormatters.class).unitsTooltip());
         chart.setHeight("280px");
         add(chart);
 
