@@ -18,8 +18,10 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 @Route(value = "products", layout = MainLayout.class)
+@AnonymousAllowed
 @PageTitle("Products")
 public class ProductsView extends VerticalLayout {
 
