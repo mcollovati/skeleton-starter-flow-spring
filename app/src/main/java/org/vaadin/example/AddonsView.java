@@ -71,7 +71,8 @@ public class AddonsView extends VerticalLayout {
         map.setWidth("400px");
         map.setCenter(22.3, 60.45);
         map.setZoomLevel(5);
-        map.addMarker(22.3, 60.45);
+        // No marker: maplibre 2.1.1 sends the marker script with a new UUID
+        // each time, so no fallback can match it. Only the add-on can fix it.
         add(map);
 
         // vaadin-fullcalendar
