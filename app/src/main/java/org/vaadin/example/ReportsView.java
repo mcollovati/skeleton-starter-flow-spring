@@ -16,9 +16,11 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.dom.JsFunction;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.shared.Registration;
 
 @Route(value = "reports", layout = MainLayout.class)
+@AnonymousAllowed
 @PageTitle("Reports")
 public class ReportsView extends VerticalLayout {
 
@@ -41,7 +43,8 @@ public class ReportsView extends VerticalLayout {
         report.getElement().callJsFunction("addEventListener", "keydown",
                 JsFunction.of(
                         "if (event.ctrlKey && event.key === 'p') {"
-                                + " event.preventDefault(); $0.dataset.printed = 'yes'; }",
+                                + " event.preventDefault(); $0.dataset.printed = 'yes';"
+                                + " $0.textContent = 'Quarterly report: marked as printed'; }",
                         report.getElement()).withArguments("event"));
         add(report);
 
@@ -49,7 +52,7 @@ public class ReportsView extends VerticalLayout {
         NativeButton print = new NativeButton("Print");
         print.setId("print");
         print.getElement().setAttribute("onclick",
-                "document.body.dataset.printClicked = 'yes'");
+                "document.body.dataset.printClicked = 'yes'; this.textContent = 'Printed'");
         add(print);
 
         // Browser language through the page
