@@ -57,6 +57,7 @@ public class DashboardView extends VerticalLayout {
         Gauge gauge = new Gauge();
         gauge.setId("gauge");
         gauge.setWidth("300px");
+        gauge.setLabelFormatter(JsSnippets.of(GaugeFormats.class).percent());
         gauge.setValue(42);
         Button raise = new Button("Raise",
                 e -> gauge.setValue(Math.min(100, gauge.getValue() + 10)));
