@@ -16,11 +16,13 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 /**
  * Published add-ons: flow-viritin, maplibre and vaadin-fullcalendar.
  */
 @Route(value = "addons", layout = MainLayout.class)
+@AnonymousAllowed
 @PageTitle("Add-ons")
 public class AddonsView extends VerticalLayout {
 
