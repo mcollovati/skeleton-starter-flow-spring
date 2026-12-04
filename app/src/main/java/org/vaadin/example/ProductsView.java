@@ -18,12 +18,16 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 
 @Route(value = "products", layout = MainLayout.class)
 @AnonymousAllowed
 @PageTitle("Products")
 public class ProductsView extends VerticalLayout {
+
+    private static final ProductTemplates TEMPLATES = JsSnippets
+            .of(ProductTemplates.class);
 
     private final List<Product> products = Product.all();
     private final Span selected = new Span();
@@ -50,8 +54,7 @@ public class ProductsView extends VerticalLayout {
         Grid<Product> grid = new Grid<>();
         grid.setId("grid");
         grid.addColumn(Product::sku).setHeader("SKU");
-        grid.addColumn(LitRenderer.<Product> of(
-                "<span class='product-name' @click=${select}>${item.name}</span>")
+        grid.addColumn(LitRenderer.<Product> of(TEMPLATES.name())
                 .withProperty("name", Product::name)
                 .withFunction("select", this::select)).setHeader("Name");
         grid.addColumn(Product::stock).setHeader("Stock");
