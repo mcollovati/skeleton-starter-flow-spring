@@ -83,8 +83,8 @@ public class ReportsView extends VerticalLayout {
         // Extra scripts for the report page, loaded on demand
         attachEvent.getUI().getPage().addDynamicImport(
                 "return import('/js/report-extras.js')");
-        attachEvent.getUI().getPage().executeJs("return navigator.language")
-                .then(String.class, language::setText);
+        attachEvent.getUI().getPage().executeJs(PageJs.class).language()
+                .then(language::setText);
     }
 
     /** An input that fires an event when Escape is pressed. */
