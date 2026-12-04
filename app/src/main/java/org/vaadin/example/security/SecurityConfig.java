@@ -9,12 +9,14 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.vaadin.flow.server.ContentSecurityPolicy;
+
 import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
 
 /**
- * Spring Security for the application. Before the migration, it also sends
- * the application's own Content-Security-Policy header, which only
- * restricts framing.
+ * Spring Security for the application. It sends Vaadin's strict Content
+ * Security Policy, with the nonce that Spring Security creates for each
+ * request.
  */
 @Configuration
 @EnableWebSecurity
@@ -22,13 +24,16 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) {
-        http.headers(headers -> headers.contentSecurityPolicy(
-                csp -> csp.policyDirectives("frame-ancestors 'self'")));
-        // Scripts that the reports view loads from the server
-        http.authorizeHttpRequests(
-                auth -> auth.requestMatchers("/js/**").permitAll());
-        http.with(vaadin(), vaadin -> vaadin.loginView(LoginView.class));
+        http.with(vaadin(), vaadin -> vaadin.loginView(LoginView.class)
+                .contentSecurityPolicy(SecurityConfig::addSources,
+                        // First only report what the policy would block
+                        config -> config.reportOnly()));
         return http.build();
+    }
+
+    private static void addSources(ContentSecurityPolicy policy) {
+        // The directive of the old policy header
+        policy.addSources("frame-ancestors", "'self'");
     }
 
     @Bean
