@@ -18,7 +18,6 @@ public class Badge extends Component implements HasText {
     }
 
     public void setColor(String color) {
-        getElement().executeJs(
-                "this.style.backgroundColor = '" + color + "'");
+        getElement().executeJs(WidgetsJs.class).setBackgroundColor(color);
     }
 }

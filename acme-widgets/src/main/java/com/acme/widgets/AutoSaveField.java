@@ -3,6 +3,7 @@ package com.acme.widgets;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Tag;
 import com.vaadin.flow.function.SerializableConsumer;
+import com.vaadin.flow.js.JsSnippets;
 
 /**
  * A text input that saves its value while the user types, once it has more
@@ -15,7 +16,8 @@ public class AutoSaveField extends Component {
         getElement().addEventListener("input",
                 event -> onSave.accept(event.getEventData()
                         .get("event.target.value").asString()))
-                .setFilter("event.target.value.length > 2")
-                .addEventData("event.target.value").debounce(300);
+                .setFilterExpression(
+                        JsSnippets.of(WidgetsEventJs.class).longerThanTwo())
+                .addEventDataPath("event.target.value").debounce(300);
     }
 }
