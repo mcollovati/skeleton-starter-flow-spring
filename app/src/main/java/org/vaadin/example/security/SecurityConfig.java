@@ -25,9 +25,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) {
         http.with(vaadin(), vaadin -> vaadin.loginView(LoginView.class)
-                .contentSecurityPolicy(SecurityConfig::addSources,
-                        // First only report what the policy would block
-                        config -> config.reportOnly()));
+                .contentSecurityPolicy(SecurityConfig::addSources));
         return http.build();
     }
 
