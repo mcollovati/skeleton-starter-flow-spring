@@ -16,7 +16,7 @@ import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
 /**
  * Spring Security for the application. It sends Vaadin's strict Content
  * Security Policy, with the nonce that Spring Security creates for each
- * request.
+ * request, and the sources that the application needs beyond it.
  */
 @Configuration
 @EnableWebSecurity
@@ -32,6 +32,18 @@ public class SecurityConfig {
     }
 
     private static void addSources(ContentSecurityPolicy policy) {
+        // Google Fonts stylesheet of the app shell
+        policy.addSources("style-src", "https://fonts.googleapis.com");
+        policy.addSources("font-src", "https://fonts.gstatic.com");
+        // External image on the reports view, and the host it redirects to
+        policy.addSources("img-src", "https://picsum.photos",
+                "https://fastly.picsum.photos");
+        // OpenStreetMap IFrame on the reports view
+        policy.addSources("frame-src", "https://www.openstreetmap.org");
+        // maplibre: style and tiles, its stylesheet and its worker
+        policy.addSources("connect-src", "https://demotiles.maplibre.org");
+        policy.addSources("style-src", "https://unpkg.com");
+        policy.addSources("worker-src", "blob:", "https://unpkg.com");
         // Replaces the X-Frame-Options header of the old configuration
         policy.addSources("frame-ancestors", "'self'");
     }
