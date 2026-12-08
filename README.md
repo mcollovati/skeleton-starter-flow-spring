@@ -36,6 +36,7 @@ license for the production build.
 | `/reports` | Initializer, `JsFunction.of`, inline `onclick`, dynamic import, external image and IFrame |
 | `/addons` | flow-viritin, maplibre, vaadin-fullcalendar |
 | `/more-addons` | OrgChart, XTerm console, CKEditor |
+| `/initializers` | Checks of vaadin/flow#27771: module calls as element JavaScript initializers (see below) |
 | `/admin` | Needs a login (`admin` / `admin`) |
 
 ## Steps
@@ -83,6 +84,57 @@ Known limits:
   `frame-ancestors`, makes Spring create a nonce. Vaadin then uses that nonce
   and sends no report-only policy of its own in the `warn` mode. This is why
   step 0 restricts framing with `X-Frame-Options`.
+
+## Module calls as JavaScript initializers (vaadin/flow#27771)
+
+Branch `demo/js-initializer-27771`, on top of the last migration step. It
+needs a Flow build with vaadin/flow#27793 (`Element.addJsInitializer(Class,
+SerializableBiConsumer)`), and #27792 for cases 5, 6 and 13. vaadin/flow#27769 is not
+needed; it comes later, on top of this branch.
+
+- The connectors of `Sparkline` (`addJsInitializer(SparklineConnector.class,
+  SparklineConnector::init)`) and of the in-house `Gauge` are installed by
+  a module call as the initializer of the element, so they run again for
+  each new DOM element and clean up when it is discarded. The values go
+  through calls on the element (`SparklineJs`, `GaugeJs`), which wait while
+  the element is hidden. `Gauge` replaces its initializer when the label
+  formatter changes, since the arguments of an initializer are fixed.
+- The `/initializers` view (package `org.vaadin.example.initializers`)
+  checks the cases below. A connector module writes each step to
+  `window.__initLog`, and `recording/initializers.mjs` compares the entries.
+
+Tested 2026-12-08, production mode, strict policy, 25.4 branch (f4f38f95aa).
+#27793 is stacked on #27792, so the current build applies both diffs. Three
+Flow builds are compared:
+
+- A: #27793 alone (5dfc882cd4, before it was stacked), no #27792
+- B: earlier heads, #27792 41d9fa49a8 + #27793 5dfc882cd4
+- C: current heads, #27792 e0d4a02d21 + #27793 f717ff07da
+
+| Case | A | B | C |
+|---|---|---|---|
+| 1. Runs on attach, `this` is the module | ok | ok | ok |
+| 2. Hidden from the start, with an element call | nothing sent; when shown: initializer, then the call | same | same |
+| 3. Detach, attach in a later round trip | cleanup, then a new run | same | same |
+| 4. Move in one round trip | no cleanup, no new run | same | same |
+| 5. Element call, detach in the same round trip, attach later | **the call runs first, without the connector** | new run first, then the call | same as B |
+| 6. Element call made before `addJsInitializer` | the call runs first, without the connector | initializer first, then the call | same as B |
+| 7. Registration removed | cleanup, no new run after detach and attach | same | same |
+| 8. No call, two calls, a call after the initializer, `then()` | refused, with clear messages | same | same |
+| 9. Cleanup from a promise, element removed before it arrives | cleanup called when it arrives | same | same |
+| 10. Result that is not a cleanup | error in the browser console (production mode needs `localStorage['vaadin.browserLog'] = 'true'`); it names the call by its hash | same | same |
+| 11. Page call (`executeModuleJs`) after the initializer, same round trip | the page call runs first, without the connector | same | same |
+| 12. Module that no view shown so far loaded | loaded and run, but an element call made after the initializer runs first, without the connector | same | same |
+| 13. Element call, then the initializer replaced, one round trip | call, old cleanup, new run | **new run, call, then the old cleanup** | old cleanup, new run, then the call |
+| 14. Element call, then the registration removed, one round trip | the call, then the cleanup | same | same |
+| 15. Gauge: new label formatter on an attached gauge | works | **label gone, errors in the browser**: the old cleanup removes the connector of the new run | works |
+| Dashboard sparkline and gauge | work | work | work |
+
+The 40-feature smoke check gives 39 of 40 with C, as before (only
+vaadin-fullcalendar fails). Its combo box check can fail now and then (5 in
+40 runs with C): it presses ArrowDown before the filtered item is ready.
+With a wait for the item it passed 24 of 24, and no code of #27792 runs on
+that view.
 
 ## Run
 

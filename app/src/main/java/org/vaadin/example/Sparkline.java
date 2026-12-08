@@ -7,24 +7,34 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Tag;
 
 /**
- * A small line chart, drawn by the connector in sparkline.js.
+ * A small line chart, drawn by the connector in sparkline.js. The connector is
+ * installed by a JavaScript initializer, and the values go through calls on
+ * the element.
  */
 @Tag("div")
 public class Sparkline extends Component {
 
     private List<Integer> values = List.of();
 
+    public Sparkline() {
+        getElement().addJsInitializer(SparklineConnector.class,
+                SparklineConnector::init);
+    }
+
     public void setValues(List<Integer> values) {
         this.values = values;
-        getUI().ifPresent(ui -> ui.getPage()
-                .executeModuleJs(SparklineConnector.class)
-                .update(getElement(), values));
+        if (isAttached()) {
+            sendValues();
+        }
     }
 
     @Override
     protected void onAttach(AttachEvent attachEvent) {
-        attachEvent.getUI().getPage()
-                .executeModuleJs(SparklineConnector.class)
-                .init(getElement(), values);
+        // A new DOM element after a real detach has no values yet
+        sendValues();
+    }
+
+    private void sendValues() {
+        getElement().executeJs(SparklineJs.class).setValues(values);
     }
 }

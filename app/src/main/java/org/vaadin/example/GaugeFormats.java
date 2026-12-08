@@ -15,4 +15,8 @@ public interface GaugeFormats extends JsSnippets {
     @JsExpression("return value + ' %';")
     @JsFunctionParameterNames("value")
     JsFunction percent();
+
+    @JsExpression("return value + ' units';")
+    @JsFunctionParameterNames("value")
+    JsFunction units();
 }

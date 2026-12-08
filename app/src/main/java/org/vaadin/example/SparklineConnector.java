@@ -1,23 +1,18 @@
 package org.vaadin.example;
 
-import java.util.List;
-
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsDefinitionImport;
 import com.vaadin.flow.js.JsModuleInvokers;
 
 /**
- * The functions of sparkline.js. update depends on init, so the guide says to
- * use JsModuleInvokers.
+ * The connector module sparkline.js. Its init runs as the JavaScript
+ * initializer of the element, so it runs again for each new DOM element.
  */
 @JsDefinition
 @JsDefinitionImport(from = "./sparkline.js")
 public interface SparklineConnector extends JsModuleInvokers {
 
-    // Runs this.init($0, $1), where this is the module
-    void init(Element sparkline, List<Integer> values);
-
-    // Runs this.update($0, $1)
-    void update(Element sparkline, List<Integer> values);
+    // Runs this.init($0), where this is the module. Returns the cleanup.
+    void init(Element sparkline);
 }

@@ -5,15 +5,23 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasSize;
 import com.vaadin.flow.component.Tag;
 import com.vaadin.flow.dom.JsFunction;
+import com.vaadin.flow.shared.Registration;
 
 /**
- * A horizontal gauge, drawn by the connector in acme-gauge.js.
+ * A horizontal gauge, drawn by the connector in acme-gauge.js. The connector
+ * is installed by a JavaScript initializer, and the value goes through calls
+ * on the element.
  */
 @Tag("div")
 public class Gauge extends Component implements HasSize {
 
     private JsFunction labelFormatter;
     private double value;
+    private Registration initializer;
+
+    public Gauge() {
+        addInitializer();
+    }
 
     /**
      * Sets the function that formats the label. It gets the value as
@@ -23,6 +31,12 @@ public class Gauge extends Component implements HasSize {
      */
     public void setLabelFormatter(JsFunction labelFormatter) {
         this.labelFormatter = labelFormatter;
+        // The arguments of an initializer are fixed when it is added
+        initializer.remove();
+        addInitializer();
+        if (isAttached()) {
+            sendValue();
+        }
     }
 
     /**
@@ -41,9 +55,9 @@ public class Gauge extends Component implements HasSize {
 
     public void setValue(double value) {
         this.value = value;
-        getUI().ifPresent(ui -> ui.getPage()
-                .executeModuleJs(GaugeConnector.class)
-                .setValue(getElement(), value));
+        if (isAttached()) {
+            sendValue();
+        }
     }
 
     public double getValue() {
@@ -52,9 +66,17 @@ public class Gauge extends Component implements HasSize {
 
     @Override
     protected void onAttach(AttachEvent attachEvent) {
-        GaugeConnector connector = attachEvent.getUI().getPage()
-                .executeModuleJs(GaugeConnector.class);
-        connector.init(getElement(), labelFormatter);
-        connector.setValue(getElement(), value);
+        // A new DOM element after a real detach has no value yet
+        sendValue();
+    }
+
+    private void addInitializer() {
+        initializer = getElement().addJsInitializer(GaugeConnector.class,
+                (connector, element) -> connector.init(element,
+                        labelFormatter));
+    }
+
+    private void sendValue() {
+        getElement().executeJs(GaugeJs.class).setValue(value);
     }
 }
