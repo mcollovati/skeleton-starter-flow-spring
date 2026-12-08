@@ -109,7 +109,7 @@ Flow builds are compared:
 
 - A: #27793 alone (5dfc882cd4, before it was stacked), no #27792
 - B: earlier heads, #27792 41d9fa49a8 + #27793 5dfc882cd4
-- C: current heads, #27792 e0d4a02d21 + #27793 f717ff07da
+- C: current heads, #27792 e0d4a02d21 + #27793 e9856a2a56
 
 | Case | A | B | C |
 |---|---|---|---|
