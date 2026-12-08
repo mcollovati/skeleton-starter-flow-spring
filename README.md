@@ -36,6 +36,7 @@ license for the production build.
 | `/reports` | Initializer, `JsFunction.of`, inline `onclick`, dynamic import, external image and IFrame |
 | `/addons` | flow-viritin, maplibre, vaadin-fullcalendar |
 | `/more-addons` | OrgChart, XTerm console, CKEditor |
+| `/page-calls` | Checks of vaadin/flow#27769: page calls with an element argument wait while the element is hidden (see below) |
 | `/admin` | Needs a login (`admin` / `admin`) |
 
 ## Steps
@@ -83,6 +84,42 @@ Known limits:
   `frame-ancestors`, makes Spring create a nonce. Vaadin then uses that nonce
   and sends no report-only policy of its own in the `warn` mode. This is why
   step 0 restricts framing with `X-Frame-Options`.
+
+## Page calls for hidden elements (vaadin/flow#27769)
+
+The `/page-calls` view (package `org.vaadin.example.pagecalls`, not part of
+a migration step) checks that a call through the page
+(`Page.executeJs(Class)`, `Page.executeModuleJs(Class)`) with an element or
+component argument waits while that element is hidden or not attached, as a
+call on the element does. It uses `@OptionalElement`, so it compiles only
+with a Flow that has the PR. `recording/page-calls.mjs` clicks through the
+cases and looks for marker values in the server responses
+(`CHROME=<path>` picks a browser that Playwright did not install).
+
+Tested 2026-12-08, production mode, strict policy, PR head 7e56d90bc0
+applied to the 25.4 branch (f4f38f95aa), compared with the same branch
+without the PR:
+
+| Case | Without the PR | With the PR |
+|---|---|---|
+| A, D: sparkline and gauge (connector through `executeModuleJs`) hidden from the start | data sent | held, sent and drawn when shown, init before update |
+| B, C: hide and update, in both orders | data sent | held |
+| E: page call, then element call, both while hidden | page call first | page call first |
+| F: update, then move in the same request | works | works |
+| G: update, then remove in the same request | data sent, browser error (`null` element) | dropped; re-attach sends the current data |
+| H: call before attach | sent with `null`, lost | held until attached; dropped if never attached |
+| I: `@OptionalElement` on a parameter and on a method | - | sent at once. For an element hidden from the start, the browser still waits until it is shown, because the client runs no call with an element that is not bound |
+| J: `Component` parameter | data sent | held |
+| O: Grid, TreeGrid, VirtualList, Tabs, ComboBox in a hidden container | works | works, nothing sent while hidden |
+| Q: string `Page.executeJs` matched by a `@JsStringFallback` with an `Element` parameter | data sent | **data sent** (string calls are unchanged) |
+| K: interface with two `Element` parameters | page and element accept | page refuses, element accepts |
+| L: `@OptionalElement` on a `String` parameter | - | refused (also reported by the build) |
+| M: page call with an answer, owner disabled | answer arrives | answer dropped |
+| N: `Media.play()` of a disabled player | refusal reported | refusal reported (also when hidden after shown) |
+| P: Grid Pro with an edit column | works | **UI stops**: `GridProJs` is refused while the response is written, until vaadin/flow-components#10960 |
+
+The 40-feature smoke check gives 39 of 40 with the PR, as before (only
+vaadin-fullcalendar fails).
 
 ## Run
 

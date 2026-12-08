@@ -25,6 +25,7 @@ public class MainLayout extends AppLayout {
         nav.addItem(new SideNavItem("Reports", ReportsView.class));
         nav.addItem(new SideNavItem("Add-ons", AddonsView.class));
         nav.addItem(new SideNavItem("More add-ons", MoreAddonsView.class));
+        nav.addItem(new SideNavItem("Page calls", org.vaadin.example.pagecalls.PageCallsView.class));
         nav.addItem(new SideNavItem("Admin", AdminView.class));
         addToDrawer(nav);
     }
