@@ -161,7 +161,7 @@ await page.waitForTimeout(800);
   const raised = await gaugeLabel();
   report('15 gauge: new label formatter on an attached gauge', before === '40 %' && after === '40 units' && raised === '50 units' && problems.length === errors, `${before} -> ${after} -> ${raised}${problems.length > errors ? ' ' + JSON.stringify(problems.slice(errors)) : ''}`);
 }
-// 16-18 look for gaps that the PRs do not promise to cover: GAP is printed
+// 16-17 look for gaps that the PRs do not promise to cover: GAP is printed
 // instead of a failure
 function gap(name, pass, detail) {
   console.log(`${pass ? 'ok  ' : 'GAP '} ${name}: ${detail}`);
@@ -194,7 +194,9 @@ const probeOf = (boxId) => page.evaluate((i) => document.querySelector(`#${i} > 
   await click('mutable-remove');
   await click('mutable-add');
   const entries = await newEntries();
-  gap('18 mutable argument changed later: the re-run sends the content of when it was added', !sentOnChange && entries.includes('init:mutable:data=public'), `sent on change=${sentOnChange}, ${JSON.stringify(entries)}`);
+  // The Javadoc (d37c1cd20b): a mutable argument is sent as it is when the
+  // initializer runs, so a change shows only in the next run
+  report('18 mutable argument changed later: not sent on the change, the re-run sends the current content', !sentOnChange && same(entries, ['cleanup:mutable', 'init:mutable:data=public|SECRET-ADDED']), `sent on change=${sentOnChange}, ${JSON.stringify(entries)}`);
 }
 // 19
 {

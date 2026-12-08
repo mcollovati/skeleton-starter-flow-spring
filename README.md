@@ -109,7 +109,7 @@ production build: development mode writes the Copilot import into
   each new DOM element and clean up when it is discarded. The values go
   through calls on the element (`SparklineJs`, `GaugeJs`), which wait while
   the element is hidden. `Gauge` replaces its initializer when the label
-  formatter changes, since the arguments of an initializer are fixed.
+  formatter changes, since a changed argument is sent only on the next run.
 - The `/initializers` view (package `org.vaadin.example.initializers`)
   checks the cases below. A connector module writes each step to
   `window.__initLog`, and `recording/initializers.mjs` compares the entries.
@@ -150,13 +150,13 @@ With a wait for the item it passed 24 of 24, and no code of #27792 runs on
 that view.
 
 Cases 16-19 look for gaps that the PRs do not promise to cover. The script
-prints `GAP` for them, not a failure.
+prints `GAP` for 16 and 17, not a failure; 18 and 19 are normal checks.
 
 | Case | C | D |
 |---|---|---|
 | 16. `async` module function that installs the connector after an `await`, element call in the same round trip | **the call runs first, without the connector**: the client does not wait for the promise before the next calls | same |
 | 17. Initializer replaced while the promise of the old one is pending | new run and the call work, but when the old call resolves, it installs its connector, and its cleanup runs at once and **removes the connector of the new run**; later calls find no connector | fixed by bf9727214c: the new run waits for the old cleanup, and the new connector stays. **The call made with the replace runs before the new run, without a connector** (the Javadoc now says this) |
-| 18. Mutable argument (`List`) changed after `addJsInitializer`, then detach and attach | nothing is sent on the change, but **the re-run sends the current content** (`public\|SECRET-ADDED`), although the Javadoc says the arguments are fixed when the initializer is added | same |
+| 18. Mutable argument (`List`) changed after `addJsInitializer`, then detach and attach | nothing is sent on the change, the re-run sends the current content (`public\|SECRET-ADDED`); the Javadoc said the arguments are fixed | same; the Javadoc now describes this (d37c1cd20b), so the script checks it as a normal case |
 | 19. Parent hidden from the start, element visible | nothing sent; when shown: initializer, then the call | same |
 
 ## Run
