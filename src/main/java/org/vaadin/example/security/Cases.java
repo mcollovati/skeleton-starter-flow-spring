@@ -111,7 +111,14 @@ public final class Cases {
     public static final List<String> REPORT_ONLY_CASES = List.of(
             WARN_VAADIN_ONLY, WARN_REPORT_URI, WARN_EXISTING_REPORT_ONLY,
             WARN_EXISTING_ENFORCED, OFF_VAADIN_ONLY,
-            CONFIGURER_WARN_REPORT_ONLY);
+            CONFIGURER_WARN_REPORT_ONLY, CONFIGURER_WARN, CONFIGURER_OFF);
+
+    /**
+     * vaadin/flow#27765: the configurer sends its policy as report-only by
+     * itself unless the mode is strict in production mode.
+     */
+    public static final List<String> CONFIGURER_REPORT_ONLY_BY_MODE = List
+            .of(CONFIGURER_WARN_REPORT_ONLY, CONFIGURER_WARN, CONFIGURER_OFF);
 
     // ------------------------------------------------- vaadin/flow#27612
     // Report-only policy in the strict mode in development mode

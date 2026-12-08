@@ -135,20 +135,17 @@ public class CspDevModeIT {
             assertEquals("null", nonceMeta);
             assertEquals("null", policyMeta);
         }
+        // vaadin/flow#27765: in development mode the configurer policy is
+        // report-only in every mode, strict (configurer) too
         case Cases.CONFIGURER_WARN_REPORT_ONLY,
-                Cases.CONFIGURER_REPORT_ONLY -> {
+                Cases.CONFIGURER_REPORT_ONLY, Cases.CONFIGURER_WARN,
+                Cases.CONFIGURER, Cases.CONFIGURER_OFF -> {
             // The provided nonce is put on the scripts in development mode
             // too, and Vaadin sends no policy of its own in any mode
             assertEquals(List.of(), enforced);
             assertEquals(1, reportOnly.size());
             assertEquals(Set.of(nonceOf(reportOnly.get(0))), scriptNonces);
             assertEquals("null", policyMeta);
-        }
-        case Cases.CONFIGURER_WARN, Cases.CONFIGURER -> {
-            // For comparison: the enforced policy of the configurer
-            assertEquals(1, enforced.size());
-            assertEquals(List.of(), reportOnly);
-            assertEquals(Set.of(nonceOf(enforced.get(0))), scriptNonces);
         }
         default -> throw new IllegalStateException(
                 "No development mode expectations for " + CASE);
@@ -196,16 +193,14 @@ public class CspDevModeIT {
                     .forEach(e -> System.out.println("    " + e));
             assertTrue(ran, "round trip");
             assertEquals(true, listenerScriptRan, "inline listener script");
-            if (!CASE.equals(Cases.CONFIGURER_WARN)
-                    && !CASE.equals(Cases.CONFIGURER)) {
-                assertEquals(List.of(), violations.stream()
-                        .filter(v -> !isReportOnly(v)).toList(),
-                        "nothing is blocked");
-            }
+            assertEquals(List.of(), violations.stream()
+                    .filter(v -> !isReportOnly(v)).toList(),
+                    "nothing is blocked");
             if (Cases.WARN_VAADIN_POLICY.contains(CASE)
                     || Cases.STRICT_DEV_VAADIN_POLICY.contains(CASE)
-                    || CASE.equals(Cases.CONFIGURER_WARN_REPORT_ONLY)
-                    || CASE.equals(Cases.CONFIGURER_REPORT_ONLY)) {
+                    || Cases.CONFIGURER_REPORT_ONLY_BY_MODE.contains(CASE)
+                    || CASE.equals(Cases.CONFIGURER_REPORT_ONLY)
+                    || CASE.equals(Cases.CONFIGURER)) {
                 // The report-only policy works in development mode: the
                 // image from another origin is reported
                 assertTrue(violations.stream()

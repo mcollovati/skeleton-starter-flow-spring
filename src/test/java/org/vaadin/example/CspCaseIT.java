@@ -91,10 +91,7 @@ public class CspCaseIT {
         case Cases.VAADIN_ONLY, Cases.TWO_CHAINS, Cases.CONFIGURER,
                 Cases.CONFIGURER_MATCHER, Cases.CONFIGURER_AND_HEADERS,
                 Cases.CONFIGURER_HEADERS_DISABLED, Cases.CONFIGURER_CUSTOM,
-                Cases.HEADERS_NONCE, Cases.CONFIGURER_WARN,
-                Cases.CONFIGURER_OFF -> {
-            // warn/off: since 2d7db03818 the provided nonce is put on the
-            // scripts in every mode
+                Cases.HEADERS_NONCE -> {
             assertEquals(1, enforced.size(), "one enforced policy");
             assertEquals(List.of(), reportOnly);
             assertNonceMatches(enforced.get(0), scriptNonces);
@@ -116,7 +113,10 @@ public class CspCaseIT {
                         "the configurer replaces http.headers(): " + policy);
             }
         }
-        case Cases.CONFIGURER_REPORT_ONLY, Cases.CONFIGURER_WARN_REPORT_ONLY -> {
+        // vaadin/flow#27765: warn and off make the configurer policy
+        // report-only without config.reportOnly()
+        case Cases.CONFIGURER_REPORT_ONLY, Cases.CONFIGURER_WARN_REPORT_ONLY,
+                Cases.CONFIGURER_WARN, Cases.CONFIGURER_OFF -> {
             assertEquals(List.of(), enforced,
                     "no enforced policy, Vaadin does not send its own");
             assertEquals(1, reportOnly.size());
@@ -292,7 +292,8 @@ public class CspCaseIT {
                     Cases.WARN_VAADIN_ONLY, Cases.WARN_REPORT_URI,
                     Cases.WARN_EXISTING_REPORT_ONLY,
                     Cases.WARN_EXISTING_ENFORCED, Cases.OFF_VAADIN_ONLY,
-                    Cases.CONFIGURER_WARN_REPORT_ONLY -> true;
+                    Cases.CONFIGURER_WARN_REPORT_ONLY,
+                    Cases.CONFIGURER_WARN, Cases.CONFIGURER_OFF -> true;
             default -> false;
             };
             assertEquals(expected, loaded);
@@ -322,11 +323,6 @@ public class CspCaseIT {
                     + serverResult + " violations=" + violations.size());
             violations.stream().limit(3)
                     .forEach(v -> System.out.println("    " + v));
-            if (List.of(Cases.CONFIGURER_WARN, Cases.CONFIGURER_OFF)
-                    .contains(CASE)) {
-                // As the PR says: the configurer policy blocks it here
-                assertEquals(false, ran);
-            }
             if (Cases.REPORT_ONLY_CASES.contains(CASE)) {
                 // vaadin/flow#27612: warn and off send it, and a report-only
                 // policy does not block it
@@ -386,7 +382,8 @@ public class CspCaseIT {
             assertEquals("null", nonceMeta);
             assertEquals("null", policyMeta);
         }
-        case Cases.CONFIGURER_WARN_REPORT_ONLY -> {
+        case Cases.CONFIGURER_WARN_REPORT_ONLY, Cases.CONFIGURER_WARN,
+                Cases.CONFIGURER_OFF -> {
             // Provided nonce: Vaadin has no policy of its own
             assertEquals("null", policyMeta);
             assertEquals(Set.of(nonceMeta), scriptNonces(response.body()));

@@ -374,6 +374,51 @@ build, so the `eval` of the usage statistics detector is still reported
 - On `07aa51f125` (before the change), the strict mode sent no header in
   development mode and put no nonce on the scripts.
 
+## Configurer policy follows the mode (vaadin/flow#27765)
+
+[vaadin/flow#27765](https://github.com/vaadin/flow/pull/27765) (fixes
+[#27740](https://github.com/vaadin/flow/issues/27740)):
+`VaadinSecurityConfigurer.contentSecurityPolicy()` sends its policy as
+`Content-Security-Policy-Report-Only` unless the mode is `strict` and Vaadin
+runs in production mode. With `off` (also when the mode is not set), a warning
+is logged when the filter chain is built. `config.reportOnly()` is no longer
+needed for `warn`.
+
+The tests now expect this. `configurer-warn` and `configurer-off` are
+report-only cases (`Cases.CONFIGURER_REPORT_ONLY_BY_MODE`), and in development
+mode every configurer case is report-only, `configurer` too. The rows for
+`configurer-warn` and `configurer-off` in the first Results table, and for
+`configurer` and `configurer-warn` in the development mode tables, show the
+behaviour before this PR.
+
+### Results
+
+Tested 2026-12-08 on the PR head `5f97a5fec3`.
+
+- **Production mode: 19 of 19 cases pass** (`CspCaseIT`).
+  - `configurer`: enforced, as before. `executeJs(String)` is refused by the
+    server.
+  - `configurer-warn`, `configurer-off`: report-only. `executeJs(String)` runs,
+    and the `eval` and the image are reported. The `off` warning is logged
+    once, and only in `configurer-off`.
+  - `configurer-warn-report-only`, `configurer-report-only`: `reportOnly()` in
+    the customizer still works.
+- **Development mode: 6 of 6 cases pass** (`CspDevModeIT`: `configurer`,
+  `configurer-warn`, `configurer-off`, `configurer-report-only`,
+  `configurer-warn-report-only`, `vaadin-only`). All are report-only. The app,
+  the dev tools and the usage statistics work, and only the image is reported.
+- **By hand**, `configurer` with the production jar and extra arguments:
+
+  | Arguments | Result |
+  |---|---|
+  | `--spring.config.name=none` (no mode set) | report-only, `off` warning |
+  | `--vaadin.content-security-policy=warn` | report-only |
+  | `--vaadin.contentSecurityPolicy=WARN` | report-only |
+  | `--vaadin.contentSecurityPolicy=bogus` or empty | Vaadin fails at startup with its own error |
+
+- Not tested: war deployment, where the PR enforces the strict policy because
+  production mode is not known yet when the filter chain is built.
+
 ## Running
 
 The Flow version is `25.5-SNAPSHOT` (Flow `main`). Install the PR branch of
