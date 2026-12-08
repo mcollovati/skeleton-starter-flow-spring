@@ -211,6 +211,18 @@ const initial = () => initialHtml + responses.join('\n');
   const marked = await page.evaluate(() => document.querySelector('#q-box > *')?.dataset.marked ?? null);
   report('Q shown: runs', marked === 'SECRET-Q1', `marked=${marked}`);
 }
+// R
+{
+  const boxed = (box) => page.evaluate((b) => document.querySelector('#' + b + ' > *')?.dataset.marked ?? null, box);
+  await click('r-hide-later');
+  const from = since();
+  await click('r-call');
+  report('R element call @OptionalElement method, hidden after shown: sent and runs', sent(from, 'SECRET-R2') && (await boxed('r-later-box')) === 'SECRET-R2', `SECRET-R2 sent=${sent(from, 'SECRET-R2')}, marked=${await boxed('r-later-box')}`);
+  report('R element call @OptionalElement method, hidden from the start: sent', sent(from, 'SECRET-R1'), `SECRET-R1 sent=${sent(from, 'SECRET-R1')}`);
+  console.log(`info R1 runs in the browser at once? marked=${await boxed('r-never-box')} (the client waits for the never-shown element)`);
+  await click('r-show');
+  console.log(`info R1 after the element is shown: marked=${await boxed('r-never-box')}`);
+}
 // K
 {
   await click('k-try');

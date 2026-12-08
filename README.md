@@ -109,6 +109,7 @@ without the PR:
 | G: update, then remove in the same request | data sent, browser error (`null` element) | dropped; re-attach sends the current data |
 | H: call before attach | sent with `null`, lost | held until attached; dropped if never attached |
 | I: `@OptionalElement` on a parameter and on a method | - | sent at once. For an element hidden from the start, the browser still waits until it is shown, because the client runs no call with an element that is not bound |
+| R: `Element.executeJs(Class)`, `@OptionalElement` method | - | sent at once; runs at once for an element hidden after it was shown, only when shown for an element hidden from the start (same client rule as I) |
 | J: `Component` parameter | data sent | held |
 | O: Grid, TreeGrid, VirtualList, Tabs, ComboBox in a hidden container | works | works, nothing sent while hidden |
 | Q: string `Page.executeJs` matched by a `@JsStringFallback` with an `Element` parameter | data sent | **data sent** (string calls are unchanged) |

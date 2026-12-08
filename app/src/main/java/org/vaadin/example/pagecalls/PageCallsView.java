@@ -58,6 +58,7 @@ public class PageCallsView extends VerticalLayout {
         componentParameter();
         hiddenComponents();
         stringFallback();
+        elementOptional();
         twoOwners();
         misplacedOptional();
         disabledOwner();
@@ -299,6 +300,26 @@ public class PageCallsView extends VerticalLayout {
                                 "$0.dataset.marked = $1", target.getElement(),
                                 "SECRET-Q1")),
                 button("q-show", "Show", () -> target.setVisible(true)));
+    }
+
+    // R: element calls of an @OptionalElement method, on an element hidden
+    // from the start and on one hidden after it was shown
+    private void elementOptional() {
+        Span never = new Span("hidden from the start");
+        never.setVisible(false);
+        Span later = new Span("hidden after shown");
+        section("R. Element call, @OptionalElement method", box("r-never-box", never),
+                box("r-later-box", later),
+                button("r-hide-later", "Hide the second",
+                        () -> later.setVisible(false)),
+                button("r-call", "Call both", () -> {
+                    never.getElement().executeJs(ElementOptionalJs.class)
+                            .markAnyway("SECRET-R1");
+                    later.getElement().executeJs(ElementOptionalJs.class)
+                            .markAnyway("SECRET-R2");
+                }),
+                button("r-show", "Show the first",
+                        () -> never.setVisible(true)));
     }
 
     // K: two element parameters without @OptionalElement
