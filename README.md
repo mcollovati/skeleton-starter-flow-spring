@@ -1,4 +1,4 @@
-# JavaScript definition hierarchy and hotswap (vaadin/flow#27152, #27441, #27423, #27424, #27425)
+# JavaScript definition hierarchy and hotswap (vaadin/flow#27152, #27441, #27423, #27424, #27425, #27738)
 
 With vaadin/flow#27152, a JavaScript definition has `@JsDefinition` and
 extends `JsInvokers` or `JsSnippets`. This project checks what hotswap does
@@ -392,3 +392,76 @@ interface.
 
 Run `.vaadin/vaadin-dev shutdown` when done, and remove `.vaadin`, `.agents`
 and `.claude`.
+
+## `import('./...')` in `@JsExpression` (vaadin/flow#27738)
+
+The build copies a `@JsExpression` into `generated/vaadin-js-definitions.js`,
+so before vaadin/flow#27758 a literal `./` path in `import()` resolved against
+the generated folder and the frontend build failed. With the PR, the build
+and the hotswapper resolve such a path like `@JsDefinitionImport(from)`:
+`Frontend/<file>` for the frontend folder, `Frontend/generated/jar-resources/<file>`
+for `META-INF/frontend` on the class path, and a missing file is an error that
+names the interface and the method. The definitions are in
+`org.vaadin.example.dynimports`.
+
+| Case | Interface | Button | Change |
+|---|---|---|---|
+| D1 | `DynImportJs` (`JsInvokers`), `await import('./dyn-v1.js')` | "Run DynImportJs.show" | `./dyn-v1.js` to `./dyn-v2.js`, then back |
+| D2 | `DynResourceJs`, `import('./dynimports/dyn-res.js')` of `src/main/resources/META-INF/frontend` (as an add-on jar) | "Run DynResourceJs.show" | the text `' v1('` to `' v2('` |
+| D3 | `DynImportJs` | "Run DynImportJs.show" | `./dyn-v1.js` to `./dyn-missing.js`, a file that does not exist, then add the file, then back |
+| D4 | `DynSnippetJs` (`JsSnippets`), `return import('./dyn-snippet-v1.js')`, the declaration of the issue, passed to `Page.addDynamicImport(JsFunction)` | "Run addDynamicImport(DynSnippetJs.load)" | `./dyn-snippet-v1.js` to `./dyn-snippet-v2.js`, then back. The module writes into the result; reload the page before pressing again |
+
+For each change run `.vaadin/vaadin-dev apply --no-restart`, reload and press
+the button, then `.vaadin/vaadin-dev apply` and press it again.
+
+### Results: vaadin/flow#27758 a659e86804 (2026-12-08)
+
+JDK 25. Flow modules of the PR in a private local repository (`MAVEN_ARGS`
+with `maven.repo.local.tail`, Maven 3.9 through `-Dvaadin.dev.maven`), daemon
+jar of the PR through `-Dvaadin.dev.daemonJar`. The page was driven with
+Playwright.
+
+At startup, with and without hot deploy, the generated file has
+`import('Frontend/dyn-v1.js')`,
+`import('Frontend/generated/jar-resources/dynimports/dyn-res.js')` and
+`import('Frontend/dyn-snippet-v1.js')`, and the buttons show `dyn v1(clicked)`,
+`res v1(clicked)` and `snippet v1 loaded`. Without hot deploy, the dev bundle
+builds with them (the build that failed in the issue).
+
+With `-Dvaadin.frontend.hotdeploy=true` (Vite running):
+
+| Case | `apply --no-restart` | then `apply` |
+|---|---|---|
+| D1 to v2 | "frontend imports changed (DynImportJs)", redefined, new function with `import('Frontend/dyn-v2.js')`: `dyn v2(clicked)` | `redefineClasses(1)`: `dyn v2(clicked)` |
+| D1 back | `dyn v1(clicked)` | same |
+| D2 | new function with `import('Frontend/generated/jar-resources/dynimports/dyn-res.js')`, as the build writes it: `res v2(clicked)` | same |
+| D3 missing | One `ERROR`: `Can not find the module that this JavaScript definition imports: - org.vaadin.example.dynimports.DynImportJs (method show): the module './dyn-missing.js' that it imports with import() in @JsExpression can not be found, as ...`. The function is not written, Vite keeps running. The button fails in the browser (`No JavaScript in the bundle for ...`); D2 still works | the same `ERROR` again, `app log: 1 error(s) since the change` |
+| D3 add `dyn-missing.js`, plain `apply` | - | only Vite HMR; the function is still not written and the button still fails. Same gap as M7, not caused by #27758 |
+| D3 rename the parameter of `show`, `apply --no-restart` | the function is written with `import('Frontend/dyn-missing.js')`: `dyn missing-added(clicked)` | "no changes" |
+| D4 to v2 | new function with `import('Frontend/dyn-snippet-v2.js')`: `snippet v2 loaded` | same |
+
+Without hot deploy (dev bundle):
+
+| Case | Result |
+|---|---|
+| D1 `apply --no-restart`, then `apply` | the hotswapper warns `The JavaScript declared by org.vaadin.example.dynimports.DynImportJs is not the JavaScript the frontend bundle carries ...`, the browser logs `No JavaScript in the bundle for ...`. Same as M1 |
+| D1 `restart` | `Detected JavaScript that the bundle does not carry, declared by: org.vaadin.example.dynimports.DynImportJs`, new dev bundle: `dyn v2(clicked)` |
+| D3 `apply --no-restart` | the same `ERROR` as with hot deploy, no hotswapper `WARN` |
+| D3 `restart` | the dev bundle build stops: `Could not initialize dev mode handler. One of the node tasks failed` with the same text, and the page shows `Vite dev server failed to start: ...ExecutionFailedException: Can not find the module ...`. Same as M7 |
+| D3 add `dyn-missing.js`, plain `apply` | restarts ("frontend changed (dev bundle rebuild)"), new dev bundle: `dyn missing-added(clicked)`, the other buttons still work |
+
+So hotswap treats a `./` path in `import()` exactly as it treats
+`@JsDefinitionImport(from)`, including the M7 gap with hot deploy.
+
+Notes:
+
+- The client loads a dynamic import before it applies the DOM changes of
+  the same response, so the D4 button does not clear its text first.
+- The first page after a new dev bundle logs a 404 for `/favicon.ico`, and
+  the startup log has the `ERROR` listing the Vaadin component definitions
+  of 25.4.0-beta2 that "extend neither JsInvokers nor JsSnippets". Neither
+  is related to the cases.
+
+Not covered here: a module in a separate jar (the class-path file of D2
+takes the same path), and a module imported only inside a string or a
+comment of the expression (covered by the unit tests of the PR).
