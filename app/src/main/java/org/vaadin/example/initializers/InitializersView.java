@@ -22,6 +22,7 @@ import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
+import com.vaadin.flow.shared.Registration;
 
 /**
  * Checks of vaadin/flow#27771: a call of a module function as the JavaScript
@@ -56,6 +57,8 @@ public class InitializersView extends VerticalLayout {
         replaceWhilePending();
         mutableArgument();
         hiddenParent();
+        otherElement();
+        throwingInitializer();
         add(new Paragraph("End of checks"));
     }
 
@@ -267,6 +270,78 @@ public class InitializersView extends VerticalLayout {
         parent.setVisible(false);
         section("19. Hidden parent", parent, button("parent-show", "Show",
                 () -> parent.setVisible(true)));
+    }
+
+    // A box whose initializer gets another element as an argument, followed
+    // by an element call that needs the connector
+    private static Div probeWithOther(String label, Element other) {
+        Div probe = new Div(label);
+        probe.getElement().addJsInitializer(ProbeConnector.class,
+                (connector, element) -> connector.installWith(element, label,
+                        other));
+        return probe;
+    }
+
+    private static void callProbe(Div probe, String label) {
+        probe.getElement().executeJs(ProbeJs.class).call(label);
+    }
+
+    // 20: the initializer gets another element as an argument: visible (the
+    // control), hidden from the start, or not attached yet
+    private void otherElement() {
+        Div visibleOther = new Div("other-a");
+        Div visibleHolder = box("other-visible-box", visibleOther);
+        Div hiddenOther = new Div("SECRET-OTHER");
+        hiddenOther.setVisible(false);
+        Div hiddenHolder = box("other-hidden-box", hiddenOther);
+        Div detachedOther = new Div("other-c");
+        Div detachedHolder = box("other-detached-box");
+        section("20. Another element as an argument", visibleHolder,
+                button("other-visible-add", "Add (other visible)", () -> {
+                    Div probe = probeWithOther("other-visible",
+                            visibleOther.getElement());
+                    visibleHolder.add(probe);
+                    callProbe(probe, "other-visible");
+                }), hiddenHolder,
+                button("other-hidden-add", "Add (other hidden)", () -> {
+                    Div probe = probeWithOther("other-hidden",
+                            hiddenOther.getElement());
+                    hiddenHolder.add(probe);
+                    callProbe(probe, "other-hidden");
+                }), button("other-hidden-show", "Show other",
+                        () -> hiddenOther.setVisible(true)),
+                detachedHolder,
+                button("other-detached-add", "Add (other detached)", () -> {
+                    Div probe = probeWithOther("other-detached",
+                            detachedOther.getElement());
+                    detachedHolder.add(probe);
+                    callProbe(probe, "other-detached");
+                }), button("other-detached-attach", "Attach other",
+                        () -> detachedHolder.add(detachedOther)));
+    }
+
+    // 21: the module function throws before it returns
+    private void throwingInitializer() {
+        Div probe = new Div("throws");
+        Div holder = box("throws-box");
+        Registration[] registration = new Registration[1];
+        section("21. Module function that throws", holder,
+                button("throws-add", "Add and call", () -> {
+                    registration[0] = probe.getElement().addJsInitializer(
+                            ProbeConnector.class,
+                            (connector, element) -> connector
+                                    .installThrows(element, "throws"));
+                    holder.add(probe);
+                    callProbe(probe, "throws");
+                }), button("throws-remove", "Remove", () -> holder.remove(probe)),
+                button("throws-readd", "Add and call again", () -> {
+                    holder.add(probe);
+                    callProbe(probe, "throws");
+                }), button("throws-unregister", "Remove initializer and call",
+                        () -> {
+                            registration[0].remove();
+                            callProbe(probe, "throws");
+                        }));
     }
 
     private static String attempt(Runnable action) {

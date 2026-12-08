@@ -20,4 +20,8 @@ public interface ProbeConnector extends JsModuleInvokers {
     void pageCall(Element element, String label);
 
     void installWithData(Element element, String label, List<String> data);
+
+    void installWith(Element element, String label, Element other);
+
+    void installThrows(Element element, String label);
 }

@@ -46,3 +46,20 @@ export function installWithData(element, label, data) {
     delete element.$probe;
   };
 }
+
+// Logs what it gets for another element: connected, detached or a non-element.
+export function installWith(element, label, other) {
+  const state = other instanceof Element ? (other.isConnected ? 'connected' : 'detached') : String(other);
+  log().push(`init:${label}:other=${state}`);
+  element.$probe = label;
+  return () => {
+    log().push(`cleanup:${label}`);
+    delete element.$probe;
+  };
+}
+
+// Throws before it returns, so no promise is ever made.
+export function installThrows(element, label) {
+  log().push(`init:${label}:throws`);
+  throw new Error(`probe ${label} throws`);
+}

@@ -206,6 +206,55 @@ const probeOf = (boxId) => page.evaluate((i) => document.querySelector(`#${i} > 
   const shown = await newEntries();
   report('19 parent shown: initializer, then the call', same(shown, ['init:SECRET-PARENT:module', 'call:SECRET-PARENT:ok']), JSON.stringify(shown));
 }
+// 20: another element as an argument of the initializer
+const initBeforeCall = (entries, label) => {
+  const init = entries.findIndex((e) => e.startsWith(`init:${label}:`));
+  const call = entries.findIndex((e) => e.startsWith(`call:${label}:`));
+  return init !== -1 && call !== -1 && init < call && entries[call] === `call:${label}:ok`;
+};
+{
+  await click('other-visible-add');
+  const entries = await newEntries();
+  report('20 other element visible (control): initializer with it, then the call', same(entries, ['init:other-visible:other=connected', 'call:other-visible:ok']), JSON.stringify(entries));
+}
+{
+  const errors = problems.length;
+  const sent = responses.length;
+  await click('other-hidden-add');
+  const added = await newEntries();
+  const leakedOnAdd = responses.slice(sent).join('').includes('SECRET-OTHER');
+  await click('other-hidden-show');
+  const shown = await newEntries();
+  const all = [...added, ...shown];
+  gap('20 other element hidden: the call waits for the initializer', initBeforeCall(all, 'other-hidden'), `add ${JSON.stringify(added)}, show other ${JSON.stringify(shown)}, content of other sent on add=${leakedOnAdd}${problems.length > errors ? ' ' + JSON.stringify(problems.slice(errors)) : ''}`);
+}
+{
+  const errors = problems.length;
+  await click('other-detached-add');
+  const added = await newEntries();
+  await click('other-detached-attach');
+  const attached = await newEntries();
+  const all = [...added, ...attached];
+  // Page.executeJs documents null for an element that is not attached when the call is sent
+  report('20 other element detached: the initializer gets null, then the call; attaching it later runs nothing', same(added, ['init:other-detached:other=null', 'call:other-detached:ok']) && attached.length === 0, `add ${JSON.stringify(added)}, attach other ${JSON.stringify(attached)}${problems.length > errors ? ' ' + JSON.stringify(problems.slice(errors)) : ''}`);
+}
+// 21: the module function throws before it returns
+{
+  let errors = problems.length;
+  await click('throws-add');
+  const added = await newEntries();
+  const addErrors = problems.slice(errors);
+  report('21 function throws: the error is logged and the element call still runs', added.includes('init:throws:throws') && added.includes('call:throws:missing') && addErrors.length > 0, `${JSON.stringify(added)} ${JSON.stringify(addErrors)}`);
+  await click('throws-remove');
+  errors = problems.length;
+  await click('throws-readd');
+  const readded = await newEntries();
+  report('21 detach and attach: runs (and throws) again, then the call', same(readded, ['init:throws:throws', 'call:throws:missing']), `${JSON.stringify(readded)} ${JSON.stringify(problems.slice(errors))}`);
+  errors = problems.length;
+  await click('throws-unregister');
+  const unregistered = await newEntries();
+  report('21 remove the registration: no error, the call runs', same(unregistered, ['call:throws:missing']) && problems.length === errors, `${JSON.stringify(unregistered)} ${JSON.stringify(problems.slice(errors))}`);
+}
 // Dashboard: the converted Sparkline and Gauge
 {
   mark = 0;

@@ -149,8 +149,8 @@ vaadin-fullcalendar fails). Its combo box check can fail now and then (5 in
 With a wait for the item it passed 24 of 24, and no code of #27792 runs on
 that view.
 
-Cases 16-19 look for gaps that the PRs do not promise to cover. The script
-prints `GAP` for 16 and 17, not a failure; 18 and 19 are normal checks.
+Cases 16-21 look for gaps that the PRs do not promise to cover. The script
+prints `GAP` for 16, 17 and 20 (other element hidden), not a failure; the others are normal checks.
 
 | Case | C | D |
 |---|---|---|
@@ -158,6 +158,8 @@ prints `GAP` for 16 and 17, not a failure; 18 and 19 are normal checks.
 | 17. Initializer replaced while the promise of the old one is pending | new run and the call work, but when the old call resolves, it installs its connector, and its cleanup runs at once and **removes the connector of the new run**; later calls find no connector | fixed by bf9727214c: the new run waits for the old cleanup, and the new connector stays. **The call made with the replace runs before the new run, without a connector** (the Javadoc now says this) |
 | 18. Mutable argument (`List`) changed after `addJsInitializer`, then detach and attach | nothing is sent on the change, the re-run sends the current content (`public\|SECRET-ADDED`); the Javadoc said the arguments are fixed | same; the Javadoc now describes this (d37c1cd20b), so the script checks it as a normal case |
 | 19. Parent hidden from the start, element visible | nothing sent; when shown: initializer, then the call | same |
+| 20. Another element as an argument of the initializer: visible (control), hidden from the start, not attached | - | visible: initializer, then the call. **Hidden: the initializer waits until the other element is shown, but the element call runs at once, without the connector**; nothing of the hidden element is sent. Not attached: the initializer gets `null` (as `Page` documents for element arguments) and does not run again when the element is attached |
+| 21. Module function that throws | - | the generated wrapper is `async`, so the throw is a rejection: "Exception is thrown while running the addJsInitializer call ..." is logged, the element call still runs, detach and attach runs it again, removing the registration logs nothing |
 
 ## Run
 
