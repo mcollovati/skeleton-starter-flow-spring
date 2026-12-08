@@ -5,6 +5,9 @@ import org.vaadin.example.GaugeFormats;
 import org.vaadin.example.MainLayout;
 import org.vaadin.example.initializers.ProbeBox.Kind;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
@@ -49,6 +52,10 @@ public class InitializersView extends VerticalLayout {
         replaceInitializer();
         callThenRemove();
         gaugeFormatter();
+        asyncInstall();
+        replaceWhilePending();
+        mutableArgument();
+        hiddenParent();
         add(new Paragraph("End of checks"));
     }
 
@@ -207,6 +214,59 @@ public class InitializersView extends VerticalLayout {
                                 JsSnippets.of(GaugeFormats.class).units())),
                 button("formatter-raise", "Raise",
                         () -> gauge.setValue(gauge.getValue() + 10)));
+    }
+
+    // 16: an async module function installs the connector after an await;
+    // an element call in the same round trip does not wait for it
+    private void asyncInstall() {
+        Div holder = box("async-box");
+        section("16. Async module function", holder,
+                button("async-add", "Add and call", () -> {
+                    ProbeBox probe = new ProbeBox("async", Kind.LATER);
+                    holder.add(probe);
+                    probe.call();
+                }));
+    }
+
+    // 17: the initializer is replaced while the promise of the old one has
+    // not resolved yet (it resolves after one second)
+    private void replaceWhilePending() {
+        Div holder = box("pending-box");
+        ProbeBox[] probe = new ProbeBox[1];
+        section("17. Replace while the old call is pending", holder,
+                button("pending-add", "Add", () -> {
+                    probe[0] = new ProbeBox("pending", Kind.LATER);
+                    holder.add(probe[0]);
+                }), button("pending-replace", "Replace", () -> {
+                    probe[0].replaceInitializer("pending-new");
+                    probe[0].call();
+                }), button("pending-call", "Call", () -> probe[0].call()));
+    }
+
+    // 18: a mutable argument changed after the initializer was added; the
+    // re-run after a detach and attach sends its current content
+    private void mutableArgument() {
+        List<String> data = new ArrayList<>(List.of("public"));
+        Div probe = new Div("mutable");
+        probe.getElement().addJsInitializer(ProbeConnector.class,
+                (connector, element) -> connector.installWithData(element,
+                        "mutable", data));
+        Div holder = box("mutable-box", probe);
+        section("18. Mutable argument", holder,
+                button("mutable-change", "Change the list",
+                        () -> data.add("SECRET-ADDED")),
+                button("mutable-remove", "Remove", () -> holder.remove(probe)),
+                button("mutable-add", "Add", () -> holder.add(probe)));
+    }
+
+    // 19: the parent is hidden from the start, the element itself is visible
+    private void hiddenParent() {
+        ProbeBox probe = new ProbeBox("SECRET-PARENT", Kind.INSTALL);
+        probe.call();
+        Div parent = box("parent-box", probe);
+        parent.setVisible(false);
+        section("19. Hidden parent", parent, button("parent-show", "Show",
+                () -> parent.setVisible(true)));
     }
 
     private static String attempt(Runnable action) {

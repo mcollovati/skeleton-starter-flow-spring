@@ -136,6 +136,21 @@ vaadin-fullcalendar fails). Its combo box check can fail now and then (5 in
 With a wait for the item it passed 24 of 24, and no code of #27792 runs on
 that view.
 
+Cases 16-19 look for gaps that the PRs do not promise to cover. They were
+tested with C only. The script prints `GAP` for them, not a failure.
+
+| Case | C |
+|---|---|
+| 16. `async` module function that installs the connector after an `await`, element call in the same round trip | **the call runs first, without the connector**: the client does not wait for the promise before the next calls |
+| 17. Initializer replaced while the promise of the old one is pending | new run and the call work, but when the old call resolves, it installs its connector, and its cleanup runs at once and **removes the connector of the new run**; later calls find no connector |
+| 18. Mutable argument (`List`) changed after `addJsInitializer`, then detach and attach | nothing is sent on the change, but **the re-run sends the current content** (`public\|SECRET-ADDED`), although the Javadoc says the arguments are fixed when the initializer is added |
+| 19. Parent hidden from the start, element visible | nothing sent; when shown: initializer, then the call |
+
+To build this branch against the PR branch itself (based on `main`, so Flow
+`25.5-SNAPSHOT`), install `flow-client` and `flow-server` from
+`feat/module-js-initializer`, then build with
+`mvn -o install -DskipTests -Dvaadin.version=25.5-SNAPSHOT`.
+
 ## Run
 
 ```

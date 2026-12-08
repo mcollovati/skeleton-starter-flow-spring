@@ -35,3 +35,14 @@ export function pageCall(element, label) {
 export function installWithResult(element) {
   return null;
 }
+
+// Logs the data it gets, to show which content of a mutable argument is sent
+// when the initializer runs again.
+export function installWithData(element, label, data) {
+  log().push(`init:${label}:data=${data.join('|')}`);
+  element.$probe = label;
+  return () => {
+    log().push(`cleanup:${label}`);
+    delete element.$probe;
+  };
+}

@@ -161,6 +161,48 @@ await page.waitForTimeout(800);
   const raised = await gaugeLabel();
   report('15 gauge: new label formatter on an attached gauge', before === '40 %' && after === '40 units' && raised === '50 units' && problems.length === errors, `${before} -> ${after} -> ${raised}${problems.length > errors ? ' ' + JSON.stringify(problems.slice(errors)) : ''}`);
 }
+// 16-18 look for gaps that the PRs do not promise to cover: GAP is printed
+// instead of a failure
+function gap(name, pass, detail) {
+  console.log(`${pass ? 'ok  ' : 'GAP '} ${name}: ${detail}`);
+}
+const probeOf = (boxId) => page.evaluate((i) => document.querySelector(`#${i} > div`)?.$probe ?? null, boxId);
+// 16
+{
+  await click('async-add', 1500);
+  const entries = await newEntries();
+  gap('16 async module function: the element call waits for the connector', same(entries, ['init:async:module', 'call:async:ok']), JSON.stringify(entries));
+}
+// 17
+{
+  await click('pending-add', 100);
+  await click('pending-replace', 100);
+  const replaced = await newEntries();
+  await page.waitForTimeout(1500);
+  const resolved = await newEntries();
+  const connector = await probeOf('pending-box');
+  await click('pending-call');
+  const later = await newEntries();
+  gap('17 replace while the old call is pending: the new connector stays', connector === 'pending-new' && same(later, ['call:pending:ok']), `replace ${JSON.stringify(replaced)}, old call resolves ${JSON.stringify(resolved)}, connector now ${connector}, later call ${JSON.stringify(later)}`);
+}
+// 18
+{
+  const sent = responses.length;
+  await click('mutable-change');
+  const sentOnChange = responses.slice(sent).join('').includes('SECRET-ADDED');
+  await click('mutable-remove');
+  await click('mutable-add');
+  const entries = await newEntries();
+  gap('18 mutable argument changed later: the re-run sends the content of when it was added', !sentOnChange && entries.includes('init:mutable:data=public'), `sent on change=${sentOnChange}, ${JSON.stringify(entries)}`);
+}
+// 19
+{
+  const leaked = (initialHtml + responses.join('')).includes('SECRET-PARENT');
+  report('19 hidden parent: initializer and call not sent', !leaked, `marker sent=${leaked}`);
+  await click('parent-show');
+  const shown = await newEntries();
+  report('19 parent shown: initializer, then the call', same(shown, ['init:SECRET-PARENT:module', 'call:SECRET-PARENT:ok']), JSON.stringify(shown));
+}
 // Dashboard: the converted Sparkline and Gauge
 {
   mark = 0;
