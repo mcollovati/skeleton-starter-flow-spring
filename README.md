@@ -87,10 +87,21 @@ Known limits:
 
 ## Module calls as JavaScript initializers (vaadin/flow#27771)
 
-Branch `demo/js-initializer-27771`, on top of the last migration step. It
-needs a Flow build with vaadin/flow#27793 (`Element.addJsInitializer(Class,
-SerializableBiConsumer)`), and #27792 for cases 5, 6 and 13. vaadin/flow#27769 is not
-needed; it comes later, on top of this branch.
+Branch `demo/js-initializer-27771`, on top of the last migration step, built
+against Flow `main` (`vaadin.version` 25.5-SNAPSHOT). It needs a local Flow
+build of vaadin/flow#27793 (`Element.addJsInitializer(Class,
+SerializableBiConsumer)`), branch `feat/module-js-initializer`, which also has
+#27792 (needed for cases 5, 6 and 13). vaadin/flow#27769 is not needed; it
+comes later, on top of this branch.
+
+Build: in Flow, on `feat/module-js-initializer`,
+`mvn install -DskipTests -pl flow-client,flow-server,flow-build-tools,flow-plugins/flow-maven-plugin -am`.
+Then here: `mvn install -DskipTests -Dvaadin.force.production.build=true` once
+online (it downloads the 25.5 platform nightly), and with `-o` after that, so
+that Maven does not take a newer nightly Flow instead of the local one. After
+a run in development mode, delete `app/src/main/frontend/generated` before a
+production build: development mode writes the Copilot import into
+`vaadin.ts`, and the production bundle then fails at startup.
 
 - The connectors of `Sparkline` (`addJsInitializer(SparklineConnector.class,
   SparklineConnector::init)`) and of the in-house `Gauge` are installed by
@@ -103,13 +114,15 @@ needed; it comes later, on top of this branch.
   checks the cases below. A connector module writes each step to
   `window.__initLog`, and `recording/initializers.mjs` compares the entries.
 
-Tested 2026-12-08, production mode, strict policy, 25.4 branch (f4f38f95aa).
-#27793 is stacked on #27792, so the current build applies both diffs. Three
-Flow builds are compared:
+Tested 2026-12-08, production mode, strict policy. Builds A-C are on the 25.4
+branch (f4f38f95aa), with the PR diffs applied; build D is the PR branch on
+`main`:
 
 - A: #27793 alone (5dfc882cd4, before it was stacked), no #27792
 - B: earlier heads, #27792 41d9fa49a8 + #27793 5dfc882cd4
-- C: current heads, #27792 e0d4a02d21 + #27793 e9856a2a56
+- C: #27792 e0d4a02d21 + #27793 e9856a2a56, on 25.4
+- D: `feat/module-js-initializer` 58698302c9 on `main` (#27792 63fec3de44
+  merged in): cases 1-15 and the dashboard give the same result as C
 
 | Case | A | B | C |
 |---|---|---|---|
@@ -136,20 +149,15 @@ vaadin-fullcalendar fails). Its combo box check can fail now and then (5 in
 With a wait for the item it passed 24 of 24, and no code of #27792 runs on
 that view.
 
-Cases 16-19 look for gaps that the PRs do not promise to cover. They were
-tested with C only. The script prints `GAP` for them, not a failure.
+Cases 16-19 look for gaps that the PRs do not promise to cover. The script
+prints `GAP` for them, not a failure.
 
-| Case | C |
-|---|---|
-| 16. `async` module function that installs the connector after an `await`, element call in the same round trip | **the call runs first, without the connector**: the client does not wait for the promise before the next calls |
-| 17. Initializer replaced while the promise of the old one is pending | new run and the call work, but when the old call resolves, it installs its connector, and its cleanup runs at once and **removes the connector of the new run**; later calls find no connector |
-| 18. Mutable argument (`List`) changed after `addJsInitializer`, then detach and attach | nothing is sent on the change, but **the re-run sends the current content** (`public\|SECRET-ADDED`), although the Javadoc says the arguments are fixed when the initializer is added |
-| 19. Parent hidden from the start, element visible | nothing sent; when shown: initializer, then the call |
-
-To build this branch against the PR branch itself (based on `main`, so Flow
-`25.5-SNAPSHOT`), install `flow-client` and `flow-server` from
-`feat/module-js-initializer`, then build with
-`mvn -o install -DskipTests -Dvaadin.version=25.5-SNAPSHOT`.
+| Case | C | D |
+|---|---|---|
+| 16. `async` module function that installs the connector after an `await`, element call in the same round trip | **the call runs first, without the connector**: the client does not wait for the promise before the next calls | same |
+| 17. Initializer replaced while the promise of the old one is pending | new run and the call work, but when the old call resolves, it installs its connector, and its cleanup runs at once and **removes the connector of the new run**; later calls find no connector | fixed by bf9727214c: the new run waits for the old cleanup, and the new connector stays. **The call made with the replace runs before the new run, without a connector** (the Javadoc now says this) |
+| 18. Mutable argument (`List`) changed after `addJsInitializer`, then detach and attach | nothing is sent on the change, but **the re-run sends the current content** (`public\|SECRET-ADDED`), although the Javadoc says the arguments are fixed when the initializer is added | same |
+| 19. Parent hidden from the start, element visible | nothing sent; when shown: initializer, then the call | same |
 
 ## Run
 

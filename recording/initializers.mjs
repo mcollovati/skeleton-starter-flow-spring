@@ -184,6 +184,7 @@ const probeOf = (boxId) => page.evaluate((i) => document.querySelector(`#${i} > 
   await click('pending-call');
   const later = await newEntries();
   gap('17 replace while the old call is pending: the new connector stays', connector === 'pending-new' && same(later, ['call:pending:ok']), `replace ${JSON.stringify(replaced)}, old call resolves ${JSON.stringify(resolved)}, connector now ${connector}, later call ${JSON.stringify(later)}`);
+  gap('17 the call made with the replace finds the new connector', !replaced.includes('call:pending:missing') && [...replaced, ...resolved].includes('call:pending:ok'), `replace ${JSON.stringify(replaced)}, old call resolves ${JSON.stringify(resolved)}`);
 }
 // 18
 {

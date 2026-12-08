@@ -23,8 +23,8 @@
 
     <properties>
         <java.version>21</java.version>
-        <!-- @JsDefinitionImport and JsModuleInvokers are not in a 25.4 release yet -->
-        <vaadin.version>25.4-SNAPSHOT</vaadin.version>
+        <!-- Flow main (25.5-SNAPSHOT): Element.addJsInitializer(Class, ...) needs a Flow build of vaadin/flow#27793 -->
+        <vaadin.version>25.5-SNAPSHOT</vaadin.version>
     </properties>
 
     <parent>
