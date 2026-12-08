@@ -1,5 +1,8 @@
 package org.vaadin.example;
 
+import org.vaadin.example.dynimports.DynImportJs;
+import org.vaadin.example.dynimports.DynResourceJs;
+import org.vaadin.example.dynimports.DynSnippetJs;
 import org.vaadin.example.imports.ImportAddJs;
 import org.vaadin.example.imports.ImportDirectJs;
 import org.vaadin.example.imports.ImportParentChildJs;
@@ -15,6 +18,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.function.SerializableConsumer;
 import com.vaadin.flow.js.JsModuleInvokers;
+import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.router.Route;
 
 /**
@@ -131,6 +135,26 @@ public class MainView extends Div {
         importRow("import-resource", "Run ImportResourceJs.show",
                 result -> result.getElement()
                         .executeJs(ImportResourceJs.class).show("clicked"));
+
+        add(new H3("import('./...') in @JsExpression (vaadin/flow#27738)"));
+        importRow("dyn-import", "Run DynImportJs.show",
+                result -> result.getElement().executeJs(DynImportJs.class)
+                        .show("clicked"));
+        importRow("dyn-resource", "Run DynResourceJs.show",
+                result -> result.getElement().executeJs(DynResourceJs.class)
+                        .show("clicked"));
+        // D4: the module writes into the result itself. A page loads the
+        // same function only once, so reload the page before pressing again.
+        // The text is not cleared here: the client loads the module before
+        // it applies the DOM changes of the same response
+        Span dynSnippet = new Span("not run");
+        dynSnippet.setId("dyn-snippet-result");
+        NativeButton dynSnippetButton = new NativeButton(
+                "Run addDynamicImport(DynSnippetJs.load)",
+                e -> getUI().orElseThrow().getPage().addDynamicImport(
+                        JsSnippets.of(DynSnippetJs.class).load()));
+        dynSnippetButton.setId("dyn-snippet");
+        add(new Div(dynSnippetButton, dynSnippet));
 
         add(new H3("Module definitions (vaadin/flow#27425)"));
         add(new Paragraph("Each press makes a new element, calls the module"
