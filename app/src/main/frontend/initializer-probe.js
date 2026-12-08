@@ -63,3 +63,20 @@ export function installThrows(element, label) {
   log().push(`init:${label}:throws`);
   throw new Error(`probe ${label} throws`);
 }
+
+// Shows the log on the page, in the box with id init-log, for a reviewer who
+// does not read the browser console. "Clear" hides the entries so far, but
+// keeps window.__initLog, which recording/initializers.mjs reads.
+let shownFrom = 0;
+setInterval(() => {
+  const box = document.getElementById('init-log');
+  if (box) {
+    const entries = log().slice(shownFrom);
+    box.textContent = entries.length ? entries.slice(-20).join('\n') : '(empty)';
+  }
+}, 300);
+document.addEventListener('click', (e) => {
+  if (e.target instanceof Element && e.target.id === 'init-log-clear') {
+    shownFrom = log().length;
+  }
+});
