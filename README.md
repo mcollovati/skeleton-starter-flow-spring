@@ -1061,18 +1061,6 @@ changes on purpose:
   `missingImportingDefinition`), as on #27493. Every call runs in order on
   both PRs.
 
-Not caused by the PRs:
-
-- In development mode (`ImportIT` against `spring-boot:run`),
-  `missingImportingDefinition` fails on both: it reads `app/target/server.log`,
-  which only the `it` profile writes. `bundleCarriesOnlyReachedImports` fails
-  on #27814, as development mode bundles every definition. `i8` failed once on
-  #27821 because of a 404 for a resource that was not identified; it passed
-  on #27814 and was not run again.
-- One #27814 run of `f2_definitionNoRouteReaches` took 381 s while the
-  machine was busy (load average 47). The rerun took 6.6 s, with the same
-  result.
-
 The hotswap cases of both PRs (J1, J3, J4, M3) are in the README of
 `repro/js-definition-hierarchy-hotswap`.
 
