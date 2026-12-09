@@ -444,11 +444,6 @@ Without hot deploy (dev bundle) both PRs give the same results:
 | `restart` after each | a new dev bundle, the call works |
 | J3, plain `apply` | restarts ("frontend changed (dev bundle rebuild)"), `v1-edited after` |
 
-The first dev bundle start of #27814 reused the dev bundle that the #27821
-run had saved (both are `25.5-SNAPSHOT`), so its registry showed the
-startup registrations of #27821. Each step that changes a definition builds
-a new bundle, so the results in the table are from #27814.
-
 So with hot deploy, #27814 needs no restart for a new or changed module,
 and #27821 needs one, with a clear warning on the server and an error in the
 browser. With the dev bundle both need a restart. The comparison of the two
