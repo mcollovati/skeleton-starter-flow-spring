@@ -164,6 +164,30 @@ built against the PR's Flow): P (Grid Pro) passes, and `/components` gives
 no browser errors. The smoke check gives 39 of 40 (only fullcalendar). All
 `/page-calls` cases give the same result as above, so only G still fails.
 
+### Retest with vaadin/flow#27810 at 16924d2ef6
+
+Retested 2026-12-09 on PR head 16924d2ef6, with and without
+vaadin/flow-components#10960 (46722ea799). Two new cases:
+
+- G2: hide and update, then remove in a later request, then add back. The
+  held `update` is dropped: only `init` is sent, no browser error.
+- S: the same steps as G, with the connector pattern that the `Page`
+  Javadoc now recommends: `SafeSparklineConnector.setup(@OptionalElement
+  Element)` without data on attach, and the data in a held `update`. No
+  browser error: the setup call runs before the kept `update`.
+
+Results:
+
+| | Without #10960 | With #10960 |
+|---|---|---|
+| A–O, Q, R, G2, S | pass | pass |
+| G (kept call runs before `init` on re-attach) | fails, as the new Javadoc says | fails, as the new Javadoc says |
+| P (Grid Pro) | UI stops | pass |
+| Smoke check | 39 of 40, Grid connector errors on `/components` | 39 of 40, no errors |
+
+The smoke "combo box" check failed once without #10960, and passed when
+run again: this is the known timing race of that check.
+
 ## Run
 
 ```

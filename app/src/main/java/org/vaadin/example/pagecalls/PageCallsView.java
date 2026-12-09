@@ -53,6 +53,8 @@ public class PageCallsView extends VerticalLayout {
         orderWithElementCall();
         move();
         updateAndRemove();
+        hideUpdateThenRemove();
+        safeConnector();
         notAttached();
         optionalElement();
         componentParameter();
@@ -172,6 +174,40 @@ public class PageCallsView extends VerticalLayout {
                     spark.setValues(List.of(1, 7575, 3, 4, 5));
                     holder.remove(spark);
                 }), button("g-add", "Add back", () -> holder.add(spark)));
+    }
+
+    // G2: hide and update with 8686, a response is written, then remove in a
+    // later request; add back. The held update is dropped on detach.
+    private void hideUpdateThenRemove() {
+        Sparkline spark = new Sparkline();
+        spark.setId("g2-spark");
+        spark.setValues(List.of(1, 2, 3));
+        Div holder = new Div(spark);
+        holder.setId("g2-holder");
+        section("G2. Hide and update, remove later", holder,
+                button("g2-hide-update", "Hide and update", () -> {
+                    spark.setVisible(false);
+                    spark.setValues(List.of(1, 8686, 3));
+                }), button("g2-remove", "Remove", () -> holder.remove(spark)),
+                button("g2-add", "Add back and show", () -> {
+                    holder.add(spark);
+                    spark.setVisible(true);
+                }));
+    }
+
+    // S: same steps as G, with the connector pattern the Page Javadoc
+    // recommends (owner-less setup call, data in a held call)
+    private void safeConnector() {
+        SafeSparkline spark = new SafeSparkline();
+        spark.setId("s-spark");
+        spark.setValues(List.of(1, 2, 3));
+        Div holder = new Div(spark);
+        holder.setId("s-holder");
+        section("S. Update, then remove, owner-less setup", holder,
+                button("s-update-remove", "Update and remove", () -> {
+                    spark.setValues(List.of(1, 9797, 3, 4, 5));
+                    holder.remove(spark);
+                }), button("s-add", "Add back", () -> holder.add(spark)));
     }
 
     // H: a page call made before the element is attached

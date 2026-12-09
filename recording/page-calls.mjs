@@ -127,6 +127,36 @@ const initial = () => initialHtml + responses.join('\n');
   const errors = problems.filter((x) => x.startsWith('pageerror')).slice(errorsBefore);
   report('G held update dropped at detach (only init sent on re-attach, no browser error)', calls === 1 && errors.length === 0, `calls with 7575=${calls}, browser errors=${errors.join(' / ') || 'none'}`);
 }
+// G2
+{
+  const errorsBefore = problems.filter((x) => x.startsWith('pageerror')).length;
+  let from = since();
+  await click('g2-hide-update');
+  const leaked = sent(from, '8686');
+  from = since();
+  await click('g2-remove');
+  const leaked2 = sent(from, '8686');
+  report('G2 hide and update, then remove later: not sent', !leaked && !leaked2, `8686 sent=${leaked}/${leaked2}`);
+  from = since();
+  await click('g2-add');
+  const calls = responses.slice(from).join('').split('[1,8686,3]').length - 1;
+  const points = await data('g2-spark', 'points');
+  const errors = problems.filter((x) => x.startsWith('pageerror')).slice(errorsBefore);
+  report('G2 added back: held update dropped, only init sent, no browser error', calls === 1 && points === '3' && errors.length === 0, `calls with 8686=${calls}, points=${points}, browser errors=${errors.join(' / ') || 'none'}`);
+}
+// S
+{
+  const errorsBefore = problems.filter((x) => x.startsWith('pageerror')).length;
+  let from = since();
+  await click('s-update-remove');
+  const leaked = sent(from, '9797');
+  report('S update then remove: not sent', !leaked, `9797 sent=${leaked}`);
+  from = since();
+  await click('s-add');
+  const points = await data('s-spark', 'points');
+  const errors = problems.filter((x) => x.startsWith('pageerror')).slice(errorsBefore);
+  report('S added back: setup runs first, no browser error', points === '5' && errors.length === 0, `points=${points}, browser errors=${errors.join(' / ') || 'none'}`);
+}
 // H
 {
   let from = since();

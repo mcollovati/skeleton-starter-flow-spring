@@ -14,3 +14,8 @@ export function update(element, values) {
   element.querySelector('polyline').setAttribute('points', points.join(' '));
   element.dataset.points = String(values.length);
 }
+
+// Draws an empty chart without data (SafeSparklineConnector.setup)
+export function setup(element) {
+  init(element, []);
+}
