@@ -6,8 +6,8 @@ import com.vaadin.flow.js.JsInvokers;
 import com.vaadin.flow.js.OptionalElement;
 
 /**
- * Element calls: with @OptionalElement on the method, the call waits for
- * attach but not for visibility (vaadin/flow#27769).
+ * Element calls with an @OptionalElement method. vaadin/flow#27769 sent them
+ * while the element was hidden; vaadin/flow#27810 refuses the interface.
  */
 @JsDefinition
 public interface ElementOptionalJs extends JsInvokers {

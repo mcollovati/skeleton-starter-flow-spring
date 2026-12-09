@@ -3,7 +3,8 @@
 import { chromium } from 'playwright';
 
 const base = process.argv[2] ?? 'http://localhost:8091';
-const browser = await chromium.launch();
+// CHROME: optional browser path, when the Playwright browser is not installed
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 page.setDefaultTimeout(8000);
 await page.exposeFunction('__cspViolation', (v) => consoleLines.push('CSP ' + v));

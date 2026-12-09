@@ -302,24 +302,40 @@ public class PageCallsView extends VerticalLayout {
                 button("q-show", "Show", () -> target.setVisible(true)));
     }
 
-    // R: element calls of an @OptionalElement method, on an element hidden
-    // from the start and on one hidden after it was shown
+    // R: element calls. vaadin/flow#27810 refuses an interface with an
+    // @OptionalElement method; an @OptionalElement parameter is accepted and
+    // has no effect, the element the call runs on still owns the call
     private void elementOptional() {
         Span never = new Span("hidden from the start");
         never.setVisible(false);
         Span later = new Span("hidden after shown");
-        section("R. Element call, @OptionalElement method", box("r-never-box", never),
-                box("r-later-box", later),
+        Span other = new Span("visible parameter");
+        other.setId("r-other");
+        Span methodResult = result("r-method");
+        section("R. Element call, @OptionalElement", box("r-never-box", never),
+                box("r-later-box", later), other, methodResult,
+                button("r-method-try", "Try the method", () -> {
+                    try {
+                        later.getElement().executeJs(ElementOptionalJs.class)
+                                .markAnyway("R-METHOD");
+                        methodResult.setText("element: accepted");
+                    } catch (IllegalArgumentException e) {
+                        methodResult.setText(
+                                "element: refused: " + e.getMessage());
+                    }
+                }),
                 button("r-hide-later", "Hide the second",
                         () -> later.setVisible(false)),
                 button("r-call", "Call both", () -> {
-                    never.getElement().executeJs(ElementOptionalJs.class)
-                            .markAnyway("SECRET-R1");
-                    later.getElement().executeJs(ElementOptionalJs.class)
-                            .markAnyway("SECRET-R2");
+                    never.getElement().executeJs(ElementOptionalParamJs.class)
+                            .markWith(other.getElement(), "SECRET-R1");
+                    later.getElement().executeJs(ElementOptionalParamJs.class)
+                            .markWith(other.getElement(), "SECRET-R2");
                 }),
-                button("r-show", "Show the first",
-                        () -> never.setVisible(true)));
+                button("r-show", "Show both", () -> {
+                    never.setVisible(true);
+                    later.setVisible(true);
+                }));
     }
 
     // K: two element parameters without @OptionalElement

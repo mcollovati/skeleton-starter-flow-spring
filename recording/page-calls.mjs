@@ -115,11 +115,17 @@ const initial = () => initialHtml + responses.join('\n');
   await click('g-update-remove');
   const leaked = sent(from, '7575');
   const present = await page.evaluate(() => !!document.getElementById('g-spark'));
-  report('G update then remove, dropped', !leaked && !present, `7575 sent=${leaked}, in DOM=${present}`);
+  report('G update then remove, not sent', !leaked && !present, `7575 sent=${leaked}, in DOM=${present}`);
   from = since();
+  const errorsBefore = problems.filter((x) => x.startsWith('pageerror')).length;
   await click('g-add');
   const points = await data('g-spark', 'points');
   report('G added back, onAttach init with current values', sent(from, '7575') && points === '5', `7575 sent=${sent(from, '7575')}, points=${points}`);
+  // The PR says a call is dropped when its element is detached. Count the
+  // sparkline calls with 7575 in the re-attach response: 1 = only init.
+  const calls = responses.slice(from).join('').split('[1,7575,3,4,5]').length - 1;
+  const errors = problems.filter((x) => x.startsWith('pageerror')).slice(errorsBefore);
+  report('G held update dropped at detach (only init sent on re-attach, no browser error)', calls === 1 && errors.length === 0, `calls with 7575=${calls}, browser errors=${errors.join(' / ') || 'none'}`);
 }
 // H
 {
@@ -214,14 +220,19 @@ const initial = () => initialHtml + responses.join('\n');
 // R
 {
   const boxed = (box) => page.evaluate((b) => document.querySelector('#' + b + ' > *')?.dataset.marked ?? null, box);
+  await click('r-method-try');
+  const m = await text('r-method');
+  report('R element call, @OptionalElement method: refused', m.startsWith('element: refused'), m);
   await click('r-hide-later');
-  const from = since();
+  let from = since();
   await click('r-call');
-  report('R element call @OptionalElement method, hidden after shown: sent and runs', sent(from, 'SECRET-R2') && (await boxed('r-later-box')) === 'SECRET-R2', `SECRET-R2 sent=${sent(from, 'SECRET-R2')}, marked=${await boxed('r-later-box')}`);
-  report('R element call @OptionalElement method, hidden from the start: sent', sent(from, 'SECRET-R1'), `SECRET-R1 sent=${sent(from, 'SECRET-R1')}`);
-  console.log(`info R1 runs in the browser at once? marked=${await boxed('r-never-box')} (the client waits for the never-shown element)`);
+  const leaked = ['SECRET-R1', 'SECRET-R2'].filter((k) => sent(from, k));
+  report('R element call, @OptionalElement parameter, hidden owner (from the start / after shown): held', leaked.length === 0, `sent=${leaked.join(',') || 'none'}`);
+  from = since();
   await click('r-show');
-  console.log(`info R1 after the element is shown: marked=${await boxed('r-never-box')}`);
+  const r1 = await boxed('r-never-box');
+  const r2 = await boxed('r-later-box');
+  report('R shown: both run with the parameter', r1 === 'SECRET-R1:r-other' && r2 === 'SECRET-R2:r-other', `marked=${r1} | ${r2}`);
 }
 // K
 {

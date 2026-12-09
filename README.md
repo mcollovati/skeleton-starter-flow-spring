@@ -106,10 +106,10 @@ without the PR:
 | B, C: hide and update, in both orders | data sent | held |
 | E: page call, then element call, both while hidden | page call first | page call first |
 | F: update, then move in the same request | works | works |
-| G: update, then remove in the same request | data sent, browser error (`null` element) | dropped; re-attach sends the current data |
+| G: update, then remove in the same request | data sent, browser error (`null` element) | not sent while detached, but **not dropped**: on re-attach the held `update` is sent ahead of the `init` from `onAttach`, browser error (see the retest below) |
 | H: call before attach | sent with `null`, lost | held until attached; dropped if never attached |
 | I: `@OptionalElement` on a parameter and on a method | - | sent at once. For an element hidden from the start, the browser still waits until it is shown, because the client runs no call with an element that is not bound |
-| R: `Element.executeJs(Class)`, `@OptionalElement` method | - | sent at once; runs at once for an element hidden after it was shown, only when shown for an element hidden from the start (same client rule as I) |
+| R: `Element.executeJs(Class)`, `@OptionalElement` method | - | sent at once; runs at once for an element hidden after it was shown, only when shown for an element hidden from the start (same client rule as I). Refused by vaadin/flow#27810, see below |
 | J: `Component` parameter | data sent | held |
 | O: Grid, TreeGrid, VirtualList, Tabs, ComboBox in a hidden container | works | works, nothing sent while hidden |
 | Q: string `Page.executeJs` matched by a `@JsStringFallback` with an `Element` parameter | data sent | **data sent** (string calls are unchanged) |
@@ -121,6 +121,48 @@ without the PR:
 
 The 40-feature smoke check gives 39 of 40 with the PR, as before (only
 vaadin-fullcalendar fails).
+
+### Retest with vaadin/flow#27810
+
+vaadin/flow#27810 replaces vaadin/flow#27769 and targets `main`. Retested
+2026-12-09, production mode, strict policy, PR head 0074686c5b (main +
+the PR), with `-Dvaadin.version=25.5-SNAPSHOT`. Case R was changed for the
+new rule: `Element.executeJs(Class)` refuses an interface with an
+`@OptionalElement` method, and accepts an `@OptionalElement` parameter,
+which has no effect there.
+
+- Cases A–O: same results as in the table above.
+- R: the `@OptionalElement` method is refused when the proxy is created. An
+  element call with an `@OptionalElement` parameter is held while its own
+  element is hidden (from the start or after it was shown) and runs when
+  shown.
+- Q: string call matched by a `@JsStringFallback`: data still sent (as
+  before, string calls are unchanged).
+- P: Grid Pro still stops the UI (`GridProJs` refused while the response is
+  written) until vaadin/flow-components#10960.
+- Smoke check: 39 of 40, as before. **New:** `/components` gives 3 browser
+  errors on each load (`Cannot read properties of undefined (reading
+  'reset')` twice, `... 'updateUniqueItemIdPath'` once). The same demo
+  commit (4e01fa7) on the PR's merge base on `main` gives none. A Grid
+  and a TreeGrid on the tab that is visible from the start are enough:
+  `GridJs.initConnector(Element)` is a page call with an element parameter
+  that has no `@OptionalElement`, so it is now queued behind the grid's own
+  element calls, and these run before `$connector` exists. The grids still
+  show their data. vaadin/flow-components#10960 marks this parameter, so the
+  errors should go away with it.
+- G: the PR says a held call is dropped when its element is detached. It is
+  not: it stays held and is sent when the element is attached again, like
+  case H (`StateTree` keeps executions of a detached node, #26705/#26838).
+  The `update` made before the remove is sent ahead of the `init` that
+  `onAttach` makes, so `sparkline.js` fails with `Cannot read properties
+  of null (reading 'setAttribute')`. The earlier result for G ("dropped")
+  missed this. `init` carries the data, so `@OptionalElement` is no way
+  out for this connector.
+
+With vaadin/flow-components#10960 (head 46722ea799, the 7 changed modules
+built against the PR's Flow): P (Grid Pro) passes, and `/components` gives
+no browser errors. The smoke check gives 39 of 40 (only fullcalendar). All
+`/page-calls` cases give the same result as above, so G and Q still fail.
 
 ## Run
 
