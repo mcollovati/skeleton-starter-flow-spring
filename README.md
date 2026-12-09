@@ -1,4 +1,4 @@
-# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568)
+# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568, #27821, #27814)
 
 This branch is `repro/addon-csp-fallback-layer1` plus two add-on classes
 (`com.acme.addon.UnusedDefinition`, `com.acme.addon.ReflectedJs`), a view and
@@ -996,6 +996,106 @@ on every `app` build), where the build looks at the whole class path:
 Not covered yet: hotswap of a module file (Vite HMR) and of a definition
 (dev loop), and a dev bundle rebuild after a definition is added to a
 running project.
+
+### Results (2026-12-09, vaadin/flow#27821 17fb1d7d67 and vaadin/flow#27814 9c7ab7ec26)
+
+Two alternatives to the route loading of #27493. Both fix the order of calls
+for every import, also the named imports of `JsInvokers` definitions:
+
+- **#27821** puts every module of `@JsDefinitionImport` into the chunks of
+  the views that reach the definition, as for a `@JsModule`. A call whose
+  module is not loaded fails, and the browser names the module.
+- **#27814** writes a loader for each module. Before the client handles a
+  message, it loads the modules that the calls of the message need, and holds
+  the message until they have loaded.
+
+Both PRs are on `main` de136ef4cd. Flow from each PR was installed in its own
+private local repository (`MAVEN_ARGS` with `maven.repo.local.tail`), and the
+size of `flow-server` in the app jar was checked against it. The add-on was
+installed with `-Pmodule-invokers`.
+
+| Run | #27821 | #27814 |
+| --- | --- | --- |
+| `-Pit,module-invokers` (85 tests) | 80 pass, 2 skipped, 3 fail | 82 pass, 2 skipped, 1 fails |
+| `-Pit,uses-fix,module-invokers` (85 tests) | 4 fail | 1 fails |
+| `-Pit,unreached-missing,module-invokers` (89 tests) | 3 fail | 1 fails |
+| I13, order of calls with a named import | passes: `init after-init:ready` | passes |
+| `ModuleCallsIT` + `ImportIT` without `optimizeBundle` | 8 fail | 6 fail |
+| Development mode, `ModuleCallsIT` | 24 pass, 4 skipped | 24 pass, 4 skipped |
+| `scripts/27568-cases.sh` | 17 of 17 | 17 of 17 |
+| `-Pmodule-missing`, `-Pmissing-module` | the build stops before Vite, naming the interface | the same |
+| `-Pmissing-package` | Vite stops: `Rolldown failed to resolve import "acme-not-installed-package"` | the same |
+
+Every failure is a test that expects the behaviour of #27493, which each PR
+changes on purpose:
+
+- **F1** (`f1_moduleOfAnotherView_loadedByTheCallOnceWithAWarning`): the
+  module of `OtherOnlyJs` is not in the chunk of `/module-calls`. The test
+  expects a late call and one warning (`after:missing init`).
+  - #27821: the call fails. The page throws `Frontend/app-module-other.js is
+    not loaded, since no view shown so far loaded it. A module is loaded with
+    the views that reach the @JsDefinition that imports it, as a @JsModule
+    is.`, and the box shows `after:missing`.
+  - #27814: the call runs in order, `init after:ready`, with no warning.
+- **`ImportIT.modulesLoadOnFirstCallAndOnce`** and
+  **`bundleCarriesOnlyReachedImports`** (#27821 only): named imports now load
+  with the view (`acme-format.js` is loaded before the first call), and
+  `vaadin-js-definitions.js` has no `import()` of the modules.
+- **`ImportIT.missingImportingDefinition` with `uses-fix`** (#27821 only):
+  `@Uses(ReflectedImportJs.class)` is on `UsesFixView`, a route of its own.
+  So `acme-reflected-import.js` is only in the chunk of `/uses-fix`, and a
+  call on `/missing-import` opened directly fails (`... is not loaded, since
+  no view shown so far loaded it ...`) until the router has shown
+  `/uses-fix`. After that, the call works. A `@JsModule` behaves the same:
+  in an optimized bundle a component class has no chunk of its own
+  (`UIInternals.triggerChunkLoading` loads the chunks of routes), so its
+  module is loaded with the routes that reach it. So this is the rule of the
+  PR, not a bug. The Javadoc of `JsDefinitionImport` says "name it in `@Uses`
+  on a class that a view reaches"; "on the view that makes the call, or on a
+  class it reaches" would be more exact. The server logs nothing: the
+  function is in the bundle, so #27078 sees no problem.
+- **Without `optimizeBundle`** every definition and module is in the bundle,
+  so the tests that check what is left out fail
+  (`m1_moduleOfAnotherViewIsNotLoaded`, `f2_*`,
+  `build_registersReachedModulesOnly`, `bundleCarriesOnlyReachedImports`,
+  `missingImportingDefinition`), as on #27493. Every call runs in order on
+  both PRs.
+
+Not caused by the PRs:
+
+- In development mode (`ImportIT` against `spring-boot:run`),
+  `missingImportingDefinition` fails on both: it reads `app/target/server.log`,
+  which only the `it` profile writes. `bundleCarriesOnlyReachedImports` fails
+  on #27814, as development mode bundles every definition. `i8` failed once on
+  #27821 because of a 404 for a resource that was not identified; it passed
+  on #27814 and was not run again.
+- One #27814 run of `f2_definitionNoRouteReaches` took 381 s while the
+  machine was busy (load average 47). The rerun took 6.6 s, with the same
+  result.
+
+The hotswap cases of both PRs (J1, J3, J4, M3) are in the README of
+`repro/js-definition-hierarchy-hotswap`.
+
+#### Comparison
+
+| | #27821 (modules in the view chunks) | #27814 (client loads modules before the message) |
+| --- | --- | --- |
+| Order of calls | fixed | fixed |
+| Call when no view shown so far reaches the definition | fails; the browser names the module; the server is not told | works, in order |
+| Definition reached only by reflection | needs `@Uses` on the calling view or a class it reaches, as for `@JsModule` | needs `@Uses` only to be in the bundle (#27078); any class |
+| Hotswap that adds a module, without a restart (hot deploy) | fails with a clear `WARN` and a browser error until a restart | works |
+| Hotswap with the dev bundle | a restart is needed | the same |
+| When the top-level code of a module runs | with the view (at startup in development mode) | for the first response that calls it; that response waits for the load |
+| Client (`flow-client`) changes | none | `MessageHandler` holds the message; a module that failed to load stays failed until the page is reloaded |
+
+Both PRs work, with no regressions. #27814 runs every call in order, also
+the late ones, and puts no new rule on the developer. Its cost is a client
+change and a wait for the first response that needs a module. #27821 needs no
+client change and gives imports the rules of `@JsModule`.
+
+Not covered: #27814 with a module that fails to load (held message, error
+through the result of the call, no new load until a reload), and a component
+with a `@JsModule` and `@Uses` on another route (checked in the code only).
 
 ## Notes
 
