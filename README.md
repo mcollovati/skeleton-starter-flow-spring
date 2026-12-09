@@ -419,6 +419,53 @@ Tested 2026-12-08 on the PR head `5f97a5fec3`.
 - Not tested: war deployment, where the PR enforces the strict policy because
   production mode is not known yet when the filter chain is built.
 
+## War deployment (vaadin/flow#27765, checked 2026-12-08)
+
+This branch builds the same application as a war, for a standalone servlet
+container, to check the path where Spring Security builds its filter chain
+before Vaadin has a `Lookup` or an `ApplicationConfiguration`. With Spring
+Boot's embedded server both exist by then; in a war they do not ("Lookup
+instance is not found" at debug level).
+
+Changes against `repro/csp-spring-security-nonce`:
+
+- `pom.xml`: `war` packaging, `spring-boot-starter-tomcat-runtime` as
+  `provided`, `spring-boot-web-server` for `SpringBootServletInitializer`,
+  `vaadin-dev` no longer optional (so a development mode war has it), and the
+  frontend goal is the property `frontend.goal` (`build-frontend` by default,
+  `prepare-frontend` for development mode).
+- `Application` extends `SpringBootServletInitializer`.
+- `CustomRoutePathConfig` (profile `custom-route-path`): a `RoutePathProvider`
+  bean that serves `LoginView` at `/signin` instead of `/login`.
+
+Steps, with a standalone Tomcat 11 (checked with 11.0.29):
+
+```
+./mvnw clean package -DskipTests                                   # production mode war
+./mvnw clean package -DskipTests -Dfrontend.goal=prepare-frontend  # development mode war
+```
+
+Deploy `target/spring-skeleton-1.0-SNAPSHOT.war` and pick the case as a Spring
+profile of the container, for example
+`CATALINA_OPTS="-Dspring.profiles.active=configurer"` (add
+`custom-route-path` for the login path case). The browser tests run against
+it with `-Dlocal.server.port=<port>`, since `MainView` reads that property
+for the image URL and a standalone Tomcat does not set it.
+
+### Results
+
+- Production mode war: `CspCaseIT` 19 of 19 pass, as with the jar.
+- Development mode war, case `configurer`: the strict configurer policy is
+  sent as an enforced `Content-Security-Policy`, while Vaadin's own policy
+  is report-only. The jar sends both as report-only in development mode.
+- Not caused by #27765, also on `main`: with `loginView(LoginView.class)` and
+  the `custom-route-path` profile, the war sends a user who is not logged in
+  to `/login`, where Vaadin shows "Could not navigate". The jar sends them to
+  `/signin`. When the filter chain is built in a war, there is no `Lookup`,
+  so `RouteUtil.resolve` falls back to `DefaultRoutePathProvider` and does
+  not use the bean. No open issue covers this; vaadin/flow#27133 (a war
+  without Spring Boot, with `ContextLoaderListener`) has the same root cause.
+
 ## Running
 
 The Flow version is `25.5-SNAPSHOT` (Flow `main`). Install the PR branch of
