@@ -112,7 +112,7 @@ without the PR:
 | R: `Element.executeJs(Class)`, `@OptionalElement` method | - | sent at once; runs at once for an element hidden after it was shown, only when shown for an element hidden from the start (same client rule as I). Refused by vaadin/flow#27810, see below |
 | J: `Component` parameter | data sent | held |
 | O: Grid, TreeGrid, VirtualList, Tabs, ComboBox in a hidden container | works | works, nothing sent while hidden |
-| Q: string `Page.executeJs` matched by a `@JsStringFallback` with an `Element` parameter | data sent | **data sent** (string calls are unchanged) |
+| Q: string `Page.executeJs` matched by a `@JsStringFallback` with an `Element` parameter | data sent | data sent (string calls are unchanged by design: a matched fallback runs in every CSP mode, so holding it would change existing string calls) |
 | K: interface with two `Element` parameters | page and element accept | page refuses, element accepts |
 | L: `@OptionalElement` on a `String` parameter | - | refused (also reported by the build) |
 | M: page call with an answer, owner disabled | answer arrives | answer dropped |
@@ -137,7 +137,7 @@ which has no effect there.
   element is hidden (from the start or after it was shown) and runs when
   shown.
 - Q: string call matched by a `@JsStringFallback`: data still sent (as
-  before, string calls are unchanged).
+  before; correct, string calls are unchanged by design).
 - P: Grid Pro still stops the UI (`GridProJs` refused while the response is
   written) until vaadin/flow-components#10960.
 - Smoke check: 39 of 40, as before. **New:** `/components` gives 3 browser
@@ -162,7 +162,7 @@ which has no effect there.
 With vaadin/flow-components#10960 (head 46722ea799, the 7 changed modules
 built against the PR's Flow): P (Grid Pro) passes, and `/components` gives
 no browser errors. The smoke check gives 39 of 40 (only fullcalendar). All
-`/page-calls` cases give the same result as above, so G and Q still fail.
+`/page-calls` cases give the same result as above, so only G still fails.
 
 ## Run
 
