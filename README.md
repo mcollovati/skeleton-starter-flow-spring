@@ -1,4 +1,4 @@
-# JavaScript definition hierarchy and hotswap (vaadin/flow#27152, #27441, #27423, #27424, #27425, #27738)
+# JavaScript definition hierarchy and hotswap (vaadin/flow#27152, #27441, #27423, #27424, #27425, #27738, #27821, #27814)
 
 With vaadin/flow#27152, a JavaScript definition has `@JsDefinition` and
 extends `JsInvokers` or `JsSnippets`. This project checks what hotswap does
@@ -37,6 +37,16 @@ VAADIN_DEV_DAEMON_OPTS="-Dvaadin.frontend.hotdeploy=true" .vaadin/vaadin-dev sta
 ```
 
 Open http://localhost:8097/ and press the three buttons: each shows `v1`.
+
+To install Flow in a private local repository instead of `~/.m2`, use
+`MAVEN_ARGS="-Dmaven.repo.local=<repo> -Dmaven.repo.local.tail=$HOME/.m2/repository"`
+for the install. The dev loop resolves the class path with its own Maven,
+which does not read `MAVEN_ARGS`, so put the same two flags, one per line, in
+`.mvn/maven.config` of this project (and remove the file when done). To use
+the daemon of the PR, add
+`-Dvaadin.dev.daemonJar=<repo>/com/vaadin/flow-devloop-daemon/25.5-SNAPSHOT/flow-devloop-daemon-25.5-SNAPSHOT.jar`
+to `VAADIN_DEV_DAEMON_OPTS`. Check `target/devloop/cp.txt` to see which
+Flow jars the application uses.
 
 ## Steps
 
@@ -392,6 +402,57 @@ interface.
 
 Run `.vaadin/vaadin-dev shutdown` when done, and remove `.vaadin`, `.agents`
 and `.claude`.
+
+### Results: vaadin/flow#27821 17fb1d7d67 and vaadin/flow#27814 9c7ab7ec26 (2026-12-09)
+
+Two alternatives to the route loading of #27493:
+
+- **#27821** puts every module of `@JsDefinitionImport` into the chunks of
+  the views that use the definition, as for a `@JsModule`, and in
+  development mode registers every module at startup. A call whose module is
+  not registered fails, and the browser names the module.
+- **#27814** writes a loader for each module. Before the client handles a
+  message, it loads the modules that the calls of the message need. Nothing
+  is registered at startup.
+
+JDK 25, Flow of each PR in a private local repository, daemon jar of the PR.
+The dev loop resolves the class path with its own Maven, which does not read
+`MAVEN_ARGS`, so the repository flags went into `.mvn/maven.config` (one per
+line, see Setup). The page was driven with Playwright. All the buttons of
+the branch, the #27738 cases too, work on both PRs before and after the
+cases.
+
+With `-Dvaadin.frontend.hotdeploy=true` (Vite running):
+
+| Case | #27821 | #27814 |
+|---|---|---|
+| Start: `Object.keys(window.Vaadin.Flow.jsDefinitionModules)` | `connector-v1.js`, `format-v1.js`, `res-format.js` | empty; each module is added by the first response that calls it |
+| J1 `apply --no-restart` | `WARN ... JsDefinitionHotswapper: org.vaadin.example.modules.ConnectorJs imports a module that the application did not load when it started. Modules imported with @JsDefinitionImport are loaded with the views, as a @JsModule is, so a call made through the definition fails until the application is restarted.` The call fails in the browser: `Frontend/connector-v2.js is not loaded, since it was not registered when the application started. A restart registers it after a hotswap.`, the text is `missing after` | `v2 after` at once, no warning |
+| J1, plain `apply` after it | only redefines: the same `WARN` and the same failure | `v2 after` |
+| J1 `restart` | `v2 after` | `v2 after` |
+| J1 back, plain `apply` | restarts ("frontend imports changed (ConnectorJs)"), `v1 after` | the same |
+| J4 `apply --no-restart` | the same `WARN` for `ConnectorAddedJs`, the call fails | `v2 after` |
+| J4 `restart` | `v2 after` | `v2 after` |
+| M3: add `@JsDefinitionImport(from = "./format-v1.js", exports = "shout")` to `ImportAddJs` and use `shout($0)`, `apply --no-restart` | `v1 CLICKED!` (the module is already registered for `ImportDirectJs`, so no `WARN`) | `v1 CLICKED!` |
+| J3, page open | `v1-edited after` | `v1-edited after` |
+
+Without hot deploy (dev bundle) both PRs give the same results:
+
+| Case | Result |
+|---|---|
+| J1, J4, M3 `apply --no-restart` | `The JavaScript declared by ... is not the JavaScript the frontend bundle carries ...`; the browser logs `No JavaScript in the bundle for ...`; `missing after` (J1, J4) or an empty text (M3) |
+| `restart` after each | a new dev bundle, the call works |
+| J3, plain `apply` | restarts ("frontend changed (dev bundle rebuild)"), `v1-edited after` |
+
+The first dev bundle start of #27814 reused the dev bundle that the #27821
+run had saved (both are `25.5-SNAPSHOT`), so its registry showed the
+startup registrations of #27821. Each step that changes a definition builds
+a new bundle, so the results in the table are from #27814.
+
+So with hot deploy, #27814 needs no restart for a new or changed module,
+and #27821 needs one, with a clear warning on the server and an error in the
+browser. With the dev bundle both need a restart. The comparison of the two
+PRs is in the README of `repro/js-definition-reachability-fallbacks`.
 
 ## `import('./...')` in `@JsExpression` (vaadin/flow#27738)
 
