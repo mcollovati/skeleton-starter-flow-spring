@@ -1,59 +1,64 @@
 package org.vaadin.example;
 
-import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.button.ButtonVariant;
-import com.vaadin.flow.component.html.Paragraph;
+import com.vaadin.flow.component.dependency.JsModule;
+import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
 
 /**
- * A sample Vaadin view class.
- * <p>
- * To implement a Vaadin view just extend any Vaadin component and use @Route
- * annotation to announce it in a URL as a Spring managed bean.
- * <p>
- * A new instance of this class is created for every new user and every browser
- * tab/window.
- * <p>
- * The main view contains a text field for getting the user name and a button
- * that shows a greeting message in a notification.
+ * Three cases for the manual Function/eval() overrides on 25.4. Each result
+ * is written to a span with an id, so a headless browser can read it.
  */
 @Route
+@JsModule("./content-security-policy.js")
 public class MainView extends VerticalLayout {
 
-    /**
-     * Construct a new Vaadin view.
-     * <p>
-     * Build the initial UI state for the user accessing the application.
-     *
-     * @param service
-     *            The message service. Automatically injected Spring managed bean.
-     */
-    public MainView(GreetService service) {
-
-        // Use TextField for standard text input
-        TextField textField = new TextField("Your name");
-        textField.addClassName("bordered");
-
-        // Button click listeners can be defined as lambda expressions
-        Button button = new Button("Say hello", e -> {
-            add(new Paragraph(service.greet(textField.getValue())));
+    public MainView() {
+        // 1. A string that the server sends with executeJs()
+        Span execResult = result("exec-result");
+        Button exec = new Button("executeJs string", e -> {
+            try {
+                getElement().executeJs("return 'executeJs ok ' + $0", 1)
+                        .then(String.class, execResult::setText,
+                                error -> execResult
+                                        .setText("client error: " + error));
+            } catch (RuntimeException ex) {
+                execResult.setText(
+                        "server threw: " + ex.getClass().getSimpleName());
+            }
         });
+        exec.setId("exec");
 
-        // Theme variants give you predefined extra styles for components.
-        // Example: Primary button has a more prominent look.
-        button.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        // 2. An event data expression that the server sends as a string
+        Span eventResult = result("event-result");
+        Div clickMe = new Div("Click for event data");
+        clickMe.setId("event");
+        try {
+            clickMe.getElement()
+                    .addEventListener("click",
+                            e -> eventResult.setText("event data "
+                                    + e.getEventData().get("event.button")))
+                    .addEventData("event.button");
+        } catch (RuntimeException ex) {
+            eventResult.setText(
+                    "server threw: " + ex.getClass().getSimpleName());
+        }
 
-        // You can specify keyboard shortcuts for buttons.
-        // Example: Pressing enter in this view clicks the Button.
-        button.addClickShortcut(Key.ENTER);
+        // 3. The frontend file of an add-on that compiles strings itself
+        Span addonResult = result("addon-result");
+        Button addon = new Button("add-on frontend code",
+                e -> getUI().get().getPage().executeModuleJs(AddonJs.class)
+                        .compute().then(addonResult::setText));
+        addon.setId("addon");
 
-        // Use custom CSS classes to apply styling. This is defined in
-        // styles.css.
-        addClassName("centered-content");
+        add(exec, execResult, clickMe, eventResult, addon, addonResult);
+    }
 
-        add(textField, button);
+    private static Span result(String id) {
+        Span span = new Span("-");
+        span.setId(id);
+        return span;
     }
 }
