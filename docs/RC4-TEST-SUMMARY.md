@@ -43,39 +43,68 @@ attached, as it already held element calls. `@OptionalElement` marks an
 argument that does not hold the call. flow-components#10960 marks the
 connector setup calls with it.
 
-Every IT below fails on any browser error or CSP violation. Details of each
-case: [`PAGE-CALLS-NOTES.md`](PAGE-CALLS-NOTES.md).
+**Expected in every test, in addition to the column "Expected":** no browser
+error and no CSP violation (the application runs with
+`vaadin.contentSecurityPolicy=strict`). "Sent" and "not sent" mean that the
+marker of the case is or is not found in the initial page and the server
+responses (UIDL). More details: [`PAGE-CALLS-NOTES.md`](PAGE-CALLS-NOTES.md).
 
 ### 2.1 Page calls (`/page-calls`, `PageCallsIT`, 21 tests)
 
-Cases A–S from `demo/page-calls-27769`: page calls with element arguments
-that are hidden, detached, re-attached or owned by two components;
-`@OptionalElement`; a misplaced `@OptionalElement` (refused by the build on
-purpose); confidential markers that must not be sent while hidden; the
-connector pattern that the `Page` Javadoc recommends. **21 of 21 pass.**
+Cases from `demo/page-calls-27769`. `Sparkline` and `Gauge` are small
+components whose connector is set up and updated with page calls that take
+the element as argument. The markers are numbers or `SECRET-*` strings.
+
+| Case | What | Expected |
+|---|---|---|
+| A | Sparkline hidden from the start | marker not sent while hidden; sent when shown; 3 points drawn |
+| B | hide, then update | not sent while hidden; sent when shown; 4 points |
+| C | update, then hide in the same request | not sent while hidden; sent when shown; 5 points |
+| D | Gauge hidden from the start (init and `setValue` page calls) | not sent while hidden; when shown, init runs before `setValue`: label `7171 %` |
+| E | hide, then a page call and an element call | nothing runs while hidden; when shown, the page call runs first (`seen=6`) |
+| F | update, then move to another parent | sent at once; 4 points; element is in the new parent |
+| G | update, then remove; add back | not sent while detached; on re-attach the kept update and the init are both sent, the update first, so the plain Sparkline connector throws one `setAttribute` error (documented behaviour of #27810) |
+| G2 | hide and update, remove later, add back | the held update is dropped; only the init is sent; 3 points |
+| S | as G, with the connector pattern that the `Page` Javadoc recommends | works after re-attach: 5 points, no error |
+| H | page call for an element that is not attached yet | held until attached (later or in the same request); never attached: dropped, no call with `null` |
+| I | `@OptionalElement` parameter and method | an optional element does not hold the call (sent at once, `null` if it is not attached); a hidden owner still holds it until shown |
+| J | a component (not an element) as parameter | held while hidden, sent when shown |
+| O | Grid, TreeGrid, VirtualList, Tabs, ComboBox in a hidden container | no item sent while hidden; all render correctly when shown |
+| Q | string call matched by a declared fallback | not held (sent as before, by design) |
+| R | element call with `@OptionalElement` | refused on the method; on a parameter, held while the owner is hidden, runs when shown |
+| K | page call whose element arguments belong to two owners | refused for a page call, accepted for an element call |
+| L | misplaced `@OptionalElement` (`MisplacedOptionalJs`) | refused at run time; the build logs an `ERROR` |
+| M | owner that is disabled | info only; the optional variant answers `enabled: pong` |
+| N | media `play()` on a player that is disabled or hidden | visible players do not wait; the never-shown player is info only |
+| P (2 tests) | Grid Pro with a text editor and with a custom editor | created, a cell can be edited, the server gets the new value |
+
+**21 of 21 pass.**
 
 ### 2.2 Grid, TreeGrid, Grid Pro (`/grid-visibility`, `GridVisibilityIT`, 16 tests)
 
 Each case changes a Grid while it is hidden, then shows it. Probe calls
-write `<step>:<typeof $connector>` into an attribute, so the test sees the
-order of the calls and whether the connector existed when each ran.
+write `<step>:<typeof $connector>` into an attribute (`e` = element call,
+`p` = page call), so the test sees the order of the calls and whether the
+Grid connector existed when each ran (`object` = yes).
 
-| Case | What |
-|---|---|
-| V1 | hidden from the start, element call in the constructor |
-| V2–V4 | hide, change items, show (in three requests, in one, change then hide) |
-| V5 | 9 quick clicks without waiting, each toggles visibility and sets items |
-| V6 | hide, select row 500, `scrollToIndex(499)`, show |
-| V7 | hide, open row details, show |
-| V8 | TreeGrid: hide, expand, show |
-| V9 | Grid on a TabSheet tab that is not selected |
-| V10 | hidden parent and hidden Grid, shown one after the other |
-| V11 | hide, remove, change items, add back hidden, show |
-| V12 | hide, hide a column, add a column, show |
-| V13 | hide, edit an item + `refreshItem`, add an item + `refreshAll`, show |
-| V14 | page and element calls mixed while hidden: run as `p1,e1,p2,e2`, all with the connector |
-| V15 | Grid in a Dialog: close, change items, open |
-| V16 | Grid Pro created hidden, shown, edited, hidden, shown, edited |
+| Case | What | Expected |
+|---|---|---|
+| V1 | hidden from the start, element call in the constructor | the call does not run while hidden; when shown it runs after the connector exists: `e1:object` |
+| V2 | hide, change items, show (three requests) | the new items are shown, the old ones are not |
+| V3 | hide, change items, show (one request) | new items shown, old ones not |
+| V4 | change items, then hide (one request); show | hidden; when shown, new items, old ones not |
+| V5 | 9 quick clicks without waiting, each toggles visibility and sets new items; then one more | after 9: `gen=9`, hidden; after 10: visible, only the items of generation 10 |
+| V6 | hide, select row 500, `scrollToIndex(499)`, show | row 500 is selected and shown, row 1 is scrolled away |
+| V7 | hide, open the details of row 2, show | the details of row 2 are shown |
+| V8 | TreeGrid: hide, expand the root, show | the root and its two children are shown |
+| V9 | Grid on a TabSheet tab that is not selected: change items, select the tab | new items, old ones not; the same after switching tabs again |
+| V10 | hide parent and Grid, change items, show parent, show Grid | the Grid stays hidden while only the parent is shown; then new items |
+| V11 | hide, remove, change items, add back hidden, show | new items, old ones not |
+| V12 | hide, hide a column, add a column, show | the new column is shown with its values, the hidden column is not |
+| V13 | hide, edit an item + `refreshItem`, add an item + `refreshAll`, show | the edited and the added item are shown, the old text is not |
+| V14 | while hidden: page call p1, element call e1, `scrollToIndex`, page call p2, `setItems`, element call e2; show; then e3 and p3 while visible | nothing runs while hidden; when shown `p1:object,e1:object,p2:object,e2:object` (order of the calls, all with the connector) and the new items; then `…,e3:object,p3:object` |
+| V15 | Grid in a Dialog: close, change items, open | new items, old ones not |
+| V16 | Grid Pro created hidden, shown, edited, hidden, shown, edited | both edits reach the server (`edited=v16-first`, `edited=v16-second`) and are shown |
 
 **16 of 16 pass.**
 
@@ -83,18 +112,23 @@ order of the calls and whether the connector existed when each ran.
 
 All the other flow-components connectors that make page calls with an
 element argument in rc4 (searched in the sources of the 25.4.0-rc4 tag).
-Map makes page calls too, but without an element argument.
+Map makes page calls too, but without an element argument. The probe is the
+same as in 2.2.
 
-| Case | Component | What |
-|---|---|---|
-| C1 | ComboBox | hidden from the start, element call in the constructor; shown, opened |
-| C2 | ComboBox | hide, new items and value; show |
-| C3 | ComboBox (lazy) | hidden from the start; show, type a filter |
-| M1 | MultiSelectComboBox | values selected while hidden |
-| D1, D2 | DatePicker | value formatted by the connector (de-DE, then en-US set while hidden) |
-| T1, T2 | TimePicker | the same for times |
-| B1, B2 | Tabs | tabs added, selected and removed while hidden |
-| L1, L2 | VirtualList | hidden from the start; new items and `scrollToIndex(250)` while hidden |
+| Case | Component | What | Expected |
+|---|---|---|---|
+| C1 | ComboBox | hidden from the start, element call in the constructor; shown, opened | the call does not run while hidden; when shown it runs before the connector exists, `e1:undefined` (the same on rc3, see 7); the items open |
+| C2 | ComboBox | hide, new items and value, probe call; show | value `c2-new-2`; the probe runs with the connector (`e2:object`); new items, old ones not |
+| C3 | ComboBox (lazy, server-side filter) | hidden from the start; show, type `item-150` | the filtered item is shown, the others are not |
+| M1 | MultiSelectComboBox | hidden from the start, two values selected while hidden; show | `e1:undefined` as C1; the selected items are `m1-item-1`, `m1-item-3`; the items open |
+| D1 | DatePicker | hidden from the start, locale de-DE | the call does not run while hidden; when shown, value formatted by the connector `24.12.2026`, `e1:object` |
+| D2 | DatePicker | hide, locale en-US and a new value, show | `2.1.2026` before; `12/24/2026` after |
+| T1 | TimePicker | hidden from the start, en-US | `2:30 PM`, `e1:object` |
+| T2 | TimePicker | hide, locale de-DE and a new value, show | `9:15 AM` before; `14:30` after |
+| B1 | Tabs | hidden from the start; show, select, add a tab, select it | each selection reaches the server (`selected=b1-tab-2`, then `b1-tab-3`) |
+| B2 | Tabs | hide, add a tab, select it, remove the first; show, select another | tab 3 is selected, tab 1 is gone; selecting tab 2 reaches the server |
+| L1 | VirtualList | hidden from the start | the call does not run while hidden; items shown, `e1:object` |
+| L2 | VirtualList | hide, new items, `scrollToIndex(250)`, probe call; show | item `l2-new-251` is shown, the old items are not; `e2:object` |
 
 **12 of 12 pass.**
 
@@ -104,37 +138,36 @@ flow-components#10891 explains why MessageList, LitRenderer and the
 ContextMenu target keep element calls: page calls are sent even while the
 component is hidden, so they must never carry items, text or templates.
 These tests look for `SECRET-*` markers in the initial page and in every
-server response: not sent while hidden, sent and shown after the component
-is shown.
+server response.
 
 `/message-list-visibility`, `MessageListVisibilityIT` (7 tests):
 
-| Case | What |
-|---|---|
-| ML1 | hidden from the start with an item |
-| ML2 | hide, `setItems` |
-| ML3 | hide, `appendText` twice (streaming), `addItem`; text and order after show |
-| ML4 | hidden parent, `setItems` |
-| ML5 | hide, `setItems`, remove; add back and show |
-| ML6 | markdown turned on while hidden, rendered as `<strong>` |
-| ML7 | streaming still works after hide and show |
+| Case | What | Expected |
+|---|---|---|
+| ML1 | hidden from the start with an item | not sent while hidden; sent when shown, and the item is shown |
+| ML2 | hide, `setItems` | not sent while hidden; when shown, only the new item |
+| ML3 | hide, `appendText` twice (streaming), `addItem`; show | not sent while hidden; when shown, the full text `ml3 start SECRET-ML3a SECRET-ML3a`, then the added item, in this order |
+| ML4 | hidden parent, `setItems` | not sent while the parent is hidden; new item shown when the parent is shown |
+| ML5 | hide, `setItems`, remove; add back and show | not sent while hidden or detached; when shown, only the new item |
+| ML6 | hide, `setMarkdown(true)`, `setItems` with `**bold**`; show | not sent while hidden; rendered as `<strong>` |
+| ML7 | hide and show, then `appendText`; hide, show, `appendText` again | the appended text is shown each time |
 
 `/renderer-menu-visibility`, `RendererMenuVisibilityIT` (10 tests):
 
-| Case | What |
-|---|---|
-| LR1 | Grid column with a declared LitRenderer (capture + item property), hidden from the start |
-| LR2 | LitRenderer column and new items added while hidden |
-| LR3 | a template function calls the server after hide and show |
-| LR4 | VirtualList with a LitRenderer, hidden from the start |
-| LR5 | ComboBox with a LitRenderer, hidden from the start |
-| CM1 | ContextMenu whose target is hidden from the start |
-| CM2 | `setOpenOnClick(true)` while the target is hidden |
-| CM3 | target removed while hidden, added back |
-| CM4 | checkable, checked item added while hidden |
-| CM5 | GridContextMenu on a Grid hidden from the start |
+| Case | What | Expected |
+|---|---|---|
+| LR1 | Grid column with a declared LitRenderer (capture + item property), hidden from the start | capture and item not sent while hidden; when shown, the cell shows `SECRET-LR1-cap: SECRET-LR1-item` |
+| LR2 | hide, add a LitRenderer column and new items, show | not sent while hidden; the cell shows capture and item |
+| LR3 | a template function (`functions.pick`) after hide and show | clicking the button in row 2 calls the server: `picked=lr3-row-2` |
+| LR4 | VirtualList with a LitRenderer, hidden from the start | not sent while hidden; capture and item shown |
+| LR5 | ComboBox with a LitRenderer, hidden from the start; shown, opened | not sent while hidden; the item shows capture and item |
+| CM1 | ContextMenu whose target is hidden from the start; show, right click, pick | menu items not sent while hidden; the menu opens and the item calls the server |
+| CM2 | hide the target, `setOpenOnClick(true)`, show, left click | the menu opens on a left click; the item calls the server |
+| CM3 | hide and remove the target, add it back, show, right click | the menu opens; the item calls the server |
+| CM4 | add a checkable, checked item while the target is hidden; show, open | not sent while hidden; the item is shown checked; clicking it toggles it (`clicked=added false`) |
+| CM5 | GridContextMenu on a Grid hidden from the start; right click on row 2 | not sent while hidden; the menu opens and gets the row: `clicked=cm5-row-2` |
 
-**17 of 17 pass.** No marker is sent while its component is hidden.
+**17 of 17 pass.**
 
 ## 3. Order of element calls and module calls
 
