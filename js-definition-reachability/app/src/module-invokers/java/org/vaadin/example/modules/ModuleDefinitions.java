@@ -8,6 +8,7 @@ import com.vaadin.flow.js.JsDefinitionImport;
 import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsInvokers;
 import com.vaadin.flow.js.JsModuleInvokers;
+import com.vaadin.flow.js.OptionalElement;
 
 /**
  * Module definitions (vaadin/flow#27425) that {@link ModuleCallsView} calls.
@@ -30,6 +31,22 @@ public final class ModuleDefinitions {
 
         @JsExpression("return this.format($0);")
         PendingJavaScriptResult formatted(String text);
+    }
+
+    /**
+     * M15: the same module as {@link AppModuleJs}, with the element argument
+     * of {@code initLazy} marked {@code @OptionalElement}. Since
+     * vaadin/flow#27810 a call with a plain element argument waits with the
+     * calls of that element, so it runs in the order of the calls (M14). With
+     * {@code @OptionalElement} the call is not held for the element, so it is
+     * sent before the element calls of the same round trip, as connector
+     * setup calls in flow-components are.
+     */
+    @JsDefinition
+    @JsDefinitionImport(from = "./app-module.js")
+    public interface AppModuleOptionalJs extends JsModuleInvokers {
+
+        void initLazy(@OptionalElement Element element);
     }
 
     /** M11: inherits everything, so this is the module of the parent. */

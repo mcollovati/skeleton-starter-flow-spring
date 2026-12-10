@@ -130,8 +130,8 @@ that the READMEs describe, and writes a summary.
 | Root, unit and browserless tests | 13 of 14 pass |
 | Root, Playwright ITs (production, strict) | 168 of 168 pass |
 | `addon-fallback/` | 34 of 37 pass |
-| `js-definition-reachability/`, 9 profile sets in production | 111 tests each; only the expected failures below |
-| `js-definition-reachability/`, development mode | `ModuleCallsIT` 23 of 24 (4 skipped); `SnippetImportIT` only the expected failures |
+| `js-definition-reachability/`, 9 profile sets in production | 111 tests each (before M15 was added); only the expected failures below, and M14 (see below) |
+| `js-definition-reachability/`, development mode | `ModuleCallsIT` 25 of 25 (4 skipped, with M14 updated and M15); `SnippetImportIT` only the expected failures |
 | `js-definition-reachability/scripts/27568-cases.sh` | 17 of 17 |
 | `spring-security-nonce/`, production, 19 cases × `CspCaseIT` | 209 of 209 |
 | `spring-security-nonce/`, development, 14 cases × `CspDevModeIT` | 42 of 42 (14 skipped, production only) |
@@ -159,21 +159,20 @@ Expected failures:
   chunks). See the 2026-12-09 section of
   `js-definition-reachability/README.md`.
 
-A change to look at:
+Order of element and module calls (`js-definition-reachability/`):
 
-- `ModuleCallsIT.m14_elementCallMadeBefore_runsAfterTheModuleCall`
-  (module-invokers profiles, production and development) fails. In one
-  round trip the test makes an element call, then `initLazy` through
-  `Page.executeModuleJs`, then another element call. Before, the module
-  call ran first (`init before:ready after:ready`), because element calls
-  were queued only when the response was written ("Finding 2" in
-  `js-definition-reachability/README.md`). In rc4 the calls run in the
-  order they were made: `before:missing init after:ready`. This matches
-  the Javadoc of `JsModuleInvokers` ("in the order of the calls"), so it is
-  most likely the intended fix. But code that makes an element call before
-  setting up a connector in the same round trip, and needed the setup to run
-  first, now sees no connector. The commit that changed it was not looked
-  for.
+- `ModuleCallsIT` M14: an element call, then `initLazy` through
+  `Page.executeModuleJs` with a plain element argument, then another element
+  call. On rc4 the calls run in the order they were made
+  (`before:missing init after:ready`), as the Javadoc of `JsModuleInvokers`
+  says. Before, the module call ran first. The test now expects the rc4
+  order.
+- M15 (new) is the same with `initLazy(@OptionalElement Element)`: the call
+  is not held for the element and runs before the element calls
+  (`init before:ready after:ready`). Production and development mode give
+  the same orders. So a connector setup call needs `@OptionalElement` to run
+  before the element calls of the same round trip, as flow-components#10960
+  does.
 
 Other results:
 

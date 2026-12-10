@@ -3,6 +3,7 @@ package org.vaadin.example.modules;
 import java.io.Serializable;
 
 import org.vaadin.example.modules.ModuleDefinitions.AppModuleJs;
+import org.vaadin.example.modules.ModuleDefinitions.AppModuleOptionalJs;
 import org.vaadin.example.modules.ModuleDefinitions.ChildModuleJs;
 import org.vaadin.example.modules.ModuleDefinitions.LitModuleJs;
 import org.vaadin.example.modules.ModuleDefinitions.NamedAlsoJs;
@@ -115,6 +116,14 @@ public class ModuleCallsView extends Div {
             order(m14).record("after");
         });
 
+        Div m15 = box("m15", "as M14, with initLazy(@OptionalElement Element)");
+        button("m15-run", "Run", () -> {
+            order(m15).record("before");
+            page().executeModuleJs(AppModuleOptionalJs.class)
+                    .initLazy(m15.getElement());
+            order(m15).record("after");
+        });
+
         add(new H3("Results"));
         row("m7", "return value through this", result -> show(
                 page().executeModuleJs(AppModuleJs.class).formatted("seven"),
@@ -129,9 +138,9 @@ public class ModuleCallsView extends Div {
         add(new H3("Fallback"));
         Div f1 = box("f1", "definition reached only from ModuleOtherView,"
                 + " called through reflection");
-        // No reset() here: an element call is queued when the response is
-        // written, so it would run after the module call (row M14). The IT
-        // resets the box between clicks
+        // No reset() here: before 25.4.0-rc4 an element call was queued when
+        // the response was written, so it ran after the module call (rows
+        // M14, M15). The IT resets the box between clicks
         button("f1-run", "Run", () -> {
             callReflected(PACKAGE + ".ModuleOtherView$OtherOnlyJs", f1);
             order(f1).record("after");

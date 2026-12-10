@@ -291,19 +291,38 @@ class ModuleCallsIT {
     }
 
     /**
-     * An element call is queued when the response is written, a page call at
-     * once. So an element call made before the module call runs after it, as
-     * with Page.executeJs today. Checks what happens, the issue does not
-     * decide it.
+     * Since vaadin/flow#27810 (25.4.0-rc4), a module call with a plain element
+     * argument waits with the calls of that element, so the three calls run
+     * in the order they were made, as the Javadoc of JsModuleInvokers says.
+     * The element call made first runs before initLazy, so it sees no
+     * connector. Before, an element call was queued only when the response
+     * was written, and the module call ran first ("init before:ready
+     * after:ready").
      */
     @Test
-    void m14_elementCallMadeBefore_runsAfterTheModuleCall() {
+    void m14_elementCallMadeBefore_runsInTheOrderOfTheCalls() {
         open("module-calls");
         page.locator("#m14-run").click();
         page.waitForTimeout(500);
         System.out.println("M14 order: " + box("m14").getAttribute(
                 "data-order"));
-        assertOrder("m14", "init before:ready after:ready");
+        assertOrder("m14", "before:missing init after:ready");
+        assertNoFallback();
+    }
+
+    /**
+     * As M14, but initLazy takes an @OptionalElement argument. The call is
+     * not held for the element, so it is sent before the element calls of the
+     * same round trip, and both element calls see the connector.
+     */
+    @Test
+    void m15_optionalElementModuleCall_runsBeforeTheElementCalls() {
+        open("module-calls");
+        page.locator("#m15-run").click();
+        page.waitForTimeout(500);
+        System.out.println("M15 order: " + box("m15").getAttribute(
+                "data-order"));
+        assertOrder("m15", "init before:ready after:ready");
         assertNoFallback();
     }
 

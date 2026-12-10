@@ -865,6 +865,7 @@ test fails if the registry was not used, even when the call works.
 | M12 | `./app-module-query.js?v=2` | `init after:ready` (registry key with the query) |
 | M13 | `./app-module-noext` (no extension), in a click | `init after:ready`. **Fails, see below** |
 | M14 | in a click: a call on the box, then `initLazy`, then a call on the box | records the order the server sends, see below |
+| M15 | as M14, with `AppModuleOptionalJs.initLazy(@OptionalElement Element)` (25.4.0-rc4) | `init before:ready after:ready`: not held for the element, sent before the element calls |
 | F1 | `ModuleOtherView.OtherOnlyJs`, called from `/module-calls` through reflection | first call late (`after:missing init`), one warning that names `app-module-other.js` and no Java class; later calls in order. After `/module-other` was shown: in order, no warning |
 | F2 | `UnreachedModuleJs`, no route reaches it, called through reflection | production: not in the bundle, `after:missing`, the server logs the #27078 error naming `UnreachedModuleJs`. Development: works |
 | R1 | only a named import | refused |
@@ -940,7 +941,8 @@ path the same way" risk named on the issue. `@JsDefinitionImport` accepts a
 path without the extension (`rebuild-no-extension` profile).
 
 **Finding 2: an element call made before a module call runs after it
-(M14).** `Element.executeJs` queues its call when the response is written
+(M14).** *Fixed in 25.4.0-rc4 by vaadin/flow#27810, see the rc4 results
+ below.* `Element.executeJs` queues its call when the response is written
 (`beforeClientResponse`), `Page.executeModuleJs` queues at once. So in one
 round trip, `record("before")`, `initLazy`, `record("after")` gives
 `init before:ready after:ready`. `Page.executeJs` does the same today, so
@@ -1407,3 +1409,23 @@ Results on 2026-11-19:
 
 For the same tests without fallbacks, use the branch
 `repro/addon-csp-fallback`.
+
+### Results on 25.4.0-rc4 (2026-12-10): order of element and module calls
+
+vaadin/flow#27810 changed the order of the calls. A module call with a plain
+element argument now waits with the calls of that element, so the calls of
+one round trip run in the order they were made, as the Javadoc of
+`JsModuleInvokers` says. This fixes Finding 2. With `@OptionalElement` on
+the element argument, the call is not held for the element and is sent
+before the element calls, which is how the connector setup calls of
+flow-components work (flow-components#10960).
+
+| Row | Calls in one click | Order on rc4 |
+|---|---|---|
+| M14 | `record("before")`, `AppModuleJs.initLazy(element)`, `record("after")` | `before:missing init after:ready` (the order of the calls) |
+| M15 | the same with `AppModuleOptionalJs.initLazy(@OptionalElement Element)` | `init before:ready after:ready` (the setup first) |
+
+The same in production (`-Pit,module-invokers`) and development mode.
+`ModuleCallsIT` in production: 28 of 29 pass. The only failure is F1, which
+expects the behaviour of #27493 (see the 2026-12-09 section). In development
+mode: 25 pass, 4 skipped (production only).
