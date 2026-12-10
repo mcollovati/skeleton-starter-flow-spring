@@ -125,6 +125,9 @@ that the READMEs describe, and writes a summary.
 
 ## Results on 2026-12-10 (25.4.0-rc4)
 
+A detailed summary, with every case and the negative controls, is in
+[`docs/RC4-TEST-SUMMARY.md`](docs/RC4-TEST-SUMMARY.md).
+
 | Part | Result |
 |---|---|
 | Root, unit and browserless tests | 13 of 14 pass |
