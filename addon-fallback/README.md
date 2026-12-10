@@ -1,17 +1,85 @@
+# Ecosystem add-ons with the optimized bundle (vaadin/flow#27077, #27078)
+
+This branch is `repro/addon-csp-fallback-ecosystem` with one change: the `it`
+profile writes the server log to `app/target/server.log`, to read the errors
+of #27078. It checks the real add-ons and their string fallbacks with
+#27077 (an optimized production bundle carries only the JavaScript
+definitions that the bytecode scanner reaches, and always the
+`@JsStringFallback` interfaces) and #27078 (an error in the server log when
+a definition the application uses is missing from the bundle).
+
+## Steps
+
+Install Flow with the change (flow-bom, flow-server, flow-build-tools,
+vaadin-dev-server, flow-client, flow-maven-plugin), then:
+
+```
+rm -rf app/src/main/bundles
+mvn install -DskipTests -pl addon
+mvn clean -Pit verify -pl app
+grep -E ' (ERROR|WARN) ' app/target/server.log
+```
+
+Use flow-components `25.5-SNAPSHOT` jars from the same build. With the jars
+of 2026-11-24 mixed with newer ones, `package.json` asked for
+`25.4.0-beta1` for some web components and `25.4.0-beta2` for others. npm
+then put `@vaadin/custom-field` under `@vaadin/react-components/node_modules`
+only, and Vite failed with `Rolldown failed to resolve import
+"@vaadin/custom-field/src/vaadin-custom-field.js"`. This happened with Flow
+main too, so it is not caused by #27077 or #27078. With the jars of
+2026-11-26 (all `25.4.0-beta2`) the build works. Delete `app/node_modules`
+and `app/package-lock.json` after you update the jars.
+
+## Results (2026-11-26, strict, production mode)
+
+Flow components `25.5-SNAPSHOT` of 2026-11-26 07:18 in both runs.
+
+| Flow | EcosystemCspIT | AddonCspIT | Server log | Function ids in the bundle |
+| --- | --- | --- | --- | --- |
+| main b75785d3d1 | 18 of 21 | 16 of 16 | only the expected maplibre error | 253 |
+| #27078 e68a80763a (contains #27077 6602fca52d) | 18 of 21 | 16 of 16 | only the expected maplibre error, no #27078 error | 198 |
+
+- The same 3 tests fail in both runs, as before: superfields and
+  enhanced-tabs (add-on bugs on Vaadin 25, also with
+  `vaadin.contentSecurityPolicy=off`) and fullcalendar default (the add-on's
+  own client uses `new Function`). The maplibre test expects its view to be
+  refused, so its navigation error is expected.
+- `js-string-fallbacks.json` is the same in both runs (all 18 fallback
+  interfaces), and all their functions are in the bundle.
+- #27077 leaves out 55 function ids and adds none. They all belong to
+  classes that no view reaches: collaboration engine `BeaconHandlerJs`,
+  field highlighter, AI form field marker, combo box, crud, dashboard, drag
+  and drop, grid pro, map, `IFrame.ReloadJs`, notification, rich text
+  editor, split layout, `TabsJs`, time picker, tree grid, upload. For the
+  components that have a JavaScript module, that module is not in the bundle
+  either, so `@JsModule` reachability gives the same result.
+- Checked cases where an add-on refers to one of these components:
+  - chat-assistant uses `Markdown` (through `ChatMessage`), and both
+    `MarkdownJs` functions are kept. The dropped `this.content = $0;` with
+    the same text is `FormFieldMarkerJs`, a different id.
+  - enhanced-tabs reaches `Tab` (`@vaadin/tabs/src/vaadin-tab.js` is in the
+    bundle) but not `Tabs`, the only class that uses `TabsJs`.
+  - viritin, maplibre and superfields refer to `Tabs`, `Notification`,
+    `SplitLayout`, `ComboBox`, `Upload` or `TimePicker` from classes that no
+    view uses.
+
+---
+
 # Add-on CSP fallback reproducer (vaadin/flow#26153)
 
-An application runs with `vaadin.csp=strict` and uses a third-party add-on that
+An application runs with `vaadin.contentSecurityPolicy=strict` and uses a third-party add-on that
 sends JavaScript as strings. The application developer cannot change the
 add-on. This project shows what breaks, as a base for designing a way for the
 application to provide a fallback.
 
-Vaadin 25.4.0-beta1, Spring Boot.
+Vaadin snapshots (Flow and components 25.5, the rest 25.4), Spring Boot. Flow comes from a local install of the
+Flow branch `csp-addon-fallback`; see "Fallbacks" below.
 
 ## Modules
 
 - `addon` (`com.acme.addon`): stands for an add-on from the Directory. Each
   class uses one feature that strict CSP refuses.
-- `app` (`org.vaadin.example`): uses the add-on. `vaadin.csp=strict` is set in
+- `app` (`org.vaadin.example`): uses the add-on. `vaadin.contentSecurityPolicy=strict` is set in
   `app/src/main/resources/application.properties`.
 
 ## Cases
@@ -32,7 +100,6 @@ Vaadin 25.4.0-beta1, Spring Boot.
 | 12 | `InlineHandler` | inline `onclick` attribute | refused by the browser only |
 | 13 | `EvalWidget` | `new Function` in the add-on's own web component | refused by the browser only |
 | 14 | `EnterField` | `@DomEvent` filter + `@EventData` expression | works (control) |
-| 15 | `ClickReporter` | `JsFunction.of(String, Object...).withArguments("type")`, given to `executeJs(String, Object...)` | refused in Java |
 
 Case 14 works because Flow finds `@DomEvent`/`@EventData` expressions in the
 add-on at build time and puts them in the bundle. The string APIs have no
@@ -47,7 +114,7 @@ browser does not block cases 12 and 13.
 Production mode (shows all cases):
 
 ```
-./mvnw install -DskipTests
+./mvnw -nsu install -DskipTests
 java -jar app/target/app-1.0-SNAPSHOT.jar
 ```
 
@@ -59,17 +126,17 @@ Development mode (cases 1-11 only):
 ```
 
 Open http://localhost:8080/ and press "Run" on each case. The view catches
-`CspViolationException` only to show the result in place.
+`ContentSecurityPolicyViolationException` only to show the result in place.
 http://localhost:8080/plain uses `AutoFocus` the normal way and shows the
 error page.
 
-To see what `warn` reports, add `-Dvaadin.csp=warn`: every case works, and the
+To see what `warn` reports, add `-Dvaadin.contentSecurityPolicy=warn`: every case works, and the
 log has one warning per string call with the add-on class in the stack trace.
 The warning does not include the JavaScript text.
 
 ## Results (checked 2026-11-19, production jar, Chromium)
 
-- strict: cases 1-11 `REFUSED in Java: CspViolationException`; case 12 the
+- strict: cases 1-11 `REFUSED in Java: ContentSecurityPolicyViolationException`; case 12 the
   browser logs "Executing inline event handler violates ... script-src";
   case 13 `EvalError`; case 14 works; `/plain` shows the navigation error.
 - warn: all 14 cases work, 11 warnings in the log.
@@ -79,7 +146,7 @@ The warning does not include the JavaScript text.
 `app/src/test/java/org/vaadin/example/AddonCspIT.java` checks each case in
 Chrome (Playwright for Java, using the installed Chrome; nothing is
 downloaded). Every test asserts that its case **works**: no
-`CspViolationException` in Java, the effect is visible in the browser, and no
+`ContentSecurityPolicyViolationException` in Java, the effect is visible in the browser, and no
 CSP violation is reported. So the report is the list of what works (passed)
 and what does not (failed, with the reason). The build fails as long as one
 case does not work.
@@ -115,33 +182,44 @@ of being refused.
 - `AcmeCspFallbacks` (extends `JsInvokers`): calls for the `executeJs`
   strings (cases 1-4, 6), each `@JsExpression` value the add-on's exact
   string with as many parameters as the add-on passes, and the filter
-  (case 7) and event data (case 8) listed in the annotation. Case 15 has its
-  call here too.
+  (case 7) and event data (case 8) listed in the annotation.
 - `AcmeCspFunctionFallbacks` (extends `JsSnippets`): methods returning
   `JsFunction` for the functions made from strings: `addJsInitializer`
   (case 9), `JsFunction.of` (case 10) and `addDynamicImport` (case 11). They
   need their own interface, since one interface can not extend both
-  `JsInvokers` and `JsSnippets`. The function of case 15 declares
-  `@JsFunctionParameterNames("type")`, the names the add-on gives to
-  `withArguments`.
+  `JsInvokers` and `JsSnippets`.
 
 Nothing registers them: the build lists them in
 `META-INF/VAADIN/config/js-string-fallbacks.json`, which the server reads.
 
-The root `pom.xml` imports `flow-bom` 25.4-SNAPSHOT above `vaadin-bom`, so
-all Flow modules are snapshots and everything else is 25.4.0-beta1. Install
-the changed modules and the BOM from the Flow branch first (the other Flow
-modules come from the snapshot repository):
+The root `pom.xml` uses 25.5-SNAPSHOT for Flow and the components (the
+Flow branch is merged with main, which is 25.5) and 25.4-SNAPSHOT for the
+rest. It imports three BOMs,
+in this order:
+
+1. `flow-bom`, so the Flow modules win over the ones `vaadin-bom` names.
+2. `flow-components-bom`, because the `vaadin-bom` snapshot still names the
+   25.4.0-beta2 components. They do not extend `JsInvokers` or `JsSnippets`
+   (vaadin/flow#27152), so they fail with the Flow snapshot.
+3. `vaadin-bom`.
+
+Install the changed modules and the BOM from the Flow branch first. The other
+Flow modules come from the snapshot repository:
 
 ```
-mvn install -DskipTests -pl flow-bom,flow-server,flow-build-tools,vaadin-dev-server
+mvn install -DskipTests -pl flow-bom,flow-server,flow-build-tools,vaadin-dev-server,flow-plugins,flow-plugins/flow-plugin-base,flow-plugins/flow-maven-plugin
 ```
+
+Then build this project with `-nsu` (`./mvnw -nsu ...`). Without it, Maven
+can take a Flow snapshot from the repository that is newer than your install,
+and the fallbacks are refused.
 
 Results on 2026-11-19:
 
-- Browser tests, strict, production mode: 17 of 17 pass (2026-11-20, with
-  case 15). Cases 5, 12 and 13 are not supported, so their tests assert the
-  failure instead: case 5 is refused in Java (the string changes with the
+- Browser tests, strict, production mode: 16 of 16 pass (checked again on
+  2026-11-20, and on 2026-11-23 with the snapshots). Cases 5, 12 and 13 are
+  not supported, so their tests assert
+  the failure instead: case 5 is refused in Java (the string changes with the
   color) and the message says that `@JsStringFallback` does not support it;
   cases 12 and 13 are blocked by the browser.
 - Development mode (`spring-boot:run`, strict): the dev server writes the
@@ -151,22 +229,6 @@ Results on 2026-11-19:
   cases 1-4 and 6 are refused again; adding it back and applying writes the
   list and they work again, without a restart. (The functions stay in the
   bundle, since the interface is a `@JsDefinition` either way.)
-- Hotswap of a new filter (2026-11-20, dev loop, dev mode, strict): change
-  `EscapeListener` to `setFilter("event.key === 'Delete'")`, as a new add-on
-  release would, add that string to `filters` of `AcmeCspFallbacks`, and run
-  `vaadin-dev apply --no-restart`. (Use a key nothing else declares:
-  `EnterField` already has a function for `Enter`.)
-  - With `-Dvaadin.frontend.hotdeploy=true` in `VAADIN_DEV_DAEMON_OPTS`
-    (Vite running): the function is added to
-    `src/main/frontend/generated/vaadin-js-definitions.js`, and case 7 fires
-    on Delete with nothing compiled in the browser.
-  - With the default dev bundle: Flow logs that the bundle does not carry the
-    JavaScript of `AcmeCspFallbacks` until a restart. Case 7 still fires,
-    because without a CSP header the browser compiles the filter and logs a
-    console warning.
-  - `apply --no-restart` reports that the change needs a restart ("frontend
-    imports changed (AcmeCspFallbacks) ... escalating to restart"), as for a
-    changed method of a `@JsDefinition`, so a plain `apply` restarts.
 
 For the same tests without fallbacks, use the branch
 `repro/addon-csp-fallback`.
@@ -182,18 +244,27 @@ was pasted from the message that Flow printed for the refused call; only some
 method names were changed. The review of all 31 add-ons is in
 https://github.com/vaadin/flow/issues/26153#issuecomment-7035443652.
 
-Run only these tests (production mode, `vaadin.csp=strict`):
+Run only these tests (production mode, `vaadin.contentSecurityPolicy=strict`):
 
 ```
-./mvnw install -DskipTests
-./mvnw -Pit verify -pl app -Dit.test=EcosystemCspIT
+./mvnw -nsu install -DskipTests
+./mvnw -nsu -Pit verify -pl app -Dit.test=EcosystemCspIT
 ```
 
 With the application running, each view opens at
 `http://localhost:8080/eco/<path>`.
 
-Results on 2026-11-20 (Vaadin 25.4.0-beta1, Flow branch
-`csp-addon-fallback`): 17 of 21 tests pass.
+Checked again on 2026-11-25 with Flow 25.5-SNAPSHOT (branch
+`csp-addon-fallback` at `60ebba0e1c`, after vaadin/flow#27076 and the
+`vaadin.contentSecurityPolicy` rename) and flow-components 25.5-SNAPSHOT:
+the same 18 of 21 tests pass, with the same 3 failures, and 16 of 16 case
+tests pass.
+
+Results on 2026-11-23 (Vaadin 25.4 snapshots, components built on 2026-11-23
+with the markers from vaadin/flow#27152, Flow branch `csp-addon-fallback` at
+`ebe75200a7`): 18 of 21 tests pass. On 2026-11-20 (25.4.0-beta1) 17 passed:
+chat-assistant failed because `connect-src` had no `data:`, which
+vaadin/flow#27142 fixed.
 
 | Add-on | Version | View (source · URL) | What the test does | Fallbacks | Result |
 |---|---|---|---|---|---|
@@ -202,16 +273,16 @@ Results on 2026-11-20 (Vaadin 25.4.0-beta1, Flow branch
 | ckeditor-vaadin | 6.1.0 | [`CkEditorView`](app/src/main/java/org/vaadin/example/ecosystem/CkEditorView.java) · [/eco/ckeditor](http://localhost:8080/eco/ckeditor) | setValue, setReadOnly, insertText | [`VaadinCkEditorCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/VaadinCkEditorCspFallbacks.java) | pass |
 | sortable-layout | 3.0.1 | [`SortableLayoutView`](app/src/main/java/org/vaadin/example/ecosystem/SortableLayoutView.java) · [/eco/sortable](http://localhost:8080/eco/sortable) | drag C above A | [`SortableLayoutCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/SortableLayoutCspFallbacks.java) | pass |
 | hugerte-for-flow | 2.3.0 | [`HugeRteView`](app/src/main/java/org/vaadin/example/ecosystem/HugeRteView.java) · [/eco/hugerte](http://localhost:8080/eco/hugerte) | set the old value again after typing | [`HugeRteCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/HugeRteCspFallbacks.java) | pass |
-| superfields | 0.21.2 | [`SuperFieldsView`](app/src/main/java/org/vaadin/example/ecosystem/SuperFieldsView.java) · [/eco/superfields](http://localhost:8080/eco/superfields) | read-only GridSelect, SuperTextField input mode | [`SuperFieldsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/SuperFieldsCspFallbacks.java) | fail: add-on bug on Vaadin 25 (input mode), also with `vaadin.csp=off` |
+| superfields | 0.21.2 | [`SuperFieldsView`](app/src/main/java/org/vaadin/example/ecosystem/SuperFieldsView.java) · [/eco/superfields](http://localhost:8080/eco/superfields) | read-only GridSelect, SuperTextField input mode | [`SuperFieldsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/SuperFieldsCspFallbacks.java) | fail: add-on bug on Vaadin 25 (input mode), also with `vaadin.contentSecurityPolicy=off` |
 | superfields | 0.21.2 | [`SuperFieldsMultiView`](app/src/main/java/org/vaadin/example/ecosystem/SuperFieldsMultiView.java) · [/eco/superfields-multi](http://localhost:8080/eco/superfields-multi) | GridMultiSelect (element as `$0`) | [`SuperFieldsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/SuperFieldsCspFallbacks.java) | pass |
-| enhanced-tabs-addon | 1.2.2 | [`EnhancedTabsView`](app/src/main/java/org/vaadin/example/ecosystem/EnhancedTabsView.java) · [/eco/enhanced-tabs](http://localhost:8080/eco/enhanced-tabs) | pick a tab in the overflow menu | [`EnhancedTabsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/EnhancedTabsCspFallbacks.java), [`VaadinComponentsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/VaadinComponentsCspFallbacks.java) | fail: add-on bug on Vaadin 25 (menu), also with `vaadin.csp=off` |
+| enhanced-tabs-addon | 1.2.2 | [`EnhancedTabsView`](app/src/main/java/org/vaadin/example/ecosystem/EnhancedTabsView.java) · [/eco/enhanced-tabs](http://localhost:8080/eco/enhanced-tabs) | pick a tab in the overflow menu | [`EnhancedTabsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/EnhancedTabsCspFallbacks.java), [`VaadinComponentsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/VaadinComponentsCspFallbacks.java) | fail: add-on bug on Vaadin 25 (menu), also with `vaadin.contentSecurityPolicy=off` |
 | twincolgrid | 4.0.1 | [`TwinColGridView`](app/src/main/java/org/vaadin/example/ecosystem/TwinColGridView.java) · [/eco/twincolgrid](http://localhost:8080/eco/twincolgrid) | no selection column, click a row and add it | [`TwinColGridCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/TwinColGridCspFallbacks.java) | pass |
 | markdown-editor-addon | 2.0.3 | [`MarkdownViewerView`](app/src/main/java/org/vaadin/example/ecosystem/MarkdownViewerView.java) · [/eco/markdown](http://localhost:8080/eco/markdown) | MarkdownViewer shown and removed | [`MarkdownEditorCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/MarkdownEditorCspFallbacks.java) | pass |
 | image-crop-addon | 1.3.0 | [`ImageCropView`](app/src/main/java/org/vaadin/example/ecosystem/ImageCropView.java) · [/eco/image-crop](http://localhost:8080/eco/image-crop) | setCrop draws the selection | [`ImageCropCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/ImageCropCspFallbacks.java) | pass |
 | zoomist-addon | 1.3.0 | [`ZoomistView`](app/src/main/java/org/vaadin/example/ecosystem/ZoomistView.java) · [/eco/zoomist](http://localhost:8080/eco/zoomist) | getContainerData | [`ZoomistCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/ZoomistCspFallbacks.java) | pass |
 | xterm-console | 3.3.0 | [`XTermView`](app/src/main/java/org/vaadin/example/ecosystem/XTermView.java) · [/eco/xterm](http://localhost:8080/eco/xterm) | writeln | [`XTermConsoleCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/XTermConsoleCspFallbacks.java) | pass |
 | year-month-calendar | 4.6.2 | [`YearMonthCalendarView`](app/src/main/java/org/vaadin/example/ecosystem/YearMonthCalendarView.java) · [/eco/year-month-calendar](http://localhost:8080/eco/year-month-calendar) | class name generator | [`YearMonthCalendarCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/YearMonthCalendarCspFallbacks.java) | pass |
-| chat-assistant-addon | 5.2.0 | [`ChatAssistantView`](app/src/main/java/org/vaadin/example/ecosystem/ChatAssistantView.java) · [/eco/chat-assistant](http://localhost:8080/eco/chat-assistant) | open the chat window with a message | [`ChatAssistantCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/ChatAssistantCspFallbacks.java), [`VaadinComponentsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/VaadinComponentsCspFallbacks.java) | fail: all strings match, but `connect-src` has no `data:`, so `vaadin-icon` can not load a `data:` icon |
+| chat-assistant-addon | 5.2.0 | [`ChatAssistantView`](app/src/main/java/org/vaadin/example/ecosystem/ChatAssistantView.java) · [/eco/chat-assistant](http://localhost:8080/eco/chat-assistant) | open the chat window with a message | [`ChatAssistantCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/ChatAssistantCspFallbacks.java), [`VaadinComponentsCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/VaadinComponentsCspFallbacks.java) | pass (failed on 2026-11-20: `connect-src` had no `data:` for the `vaadin-icon` icon, fixed by vaadin/flow#27142) |
 | extended-login | 1.1.0 | [`ExtendedLoginView`](app/src/main/java/org/vaadin/example/ecosystem/ExtendedLoginView.java) · [/eco/extended-login](http://localhost:8080/eco/extended-login) | replaced header, no forgot password link | [`ExtendedLoginCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/ExtendedLoginCspFallbacks.java) | pass |
 | chipfield-addon | 2.8.0 | [`ChipFieldView`](app/src/main/java/org/vaadin/example/ecosystem/ChipFieldView.java) · [/eco/chipfield](http://localhost:8080/eco/chipfield) | chips for the value | [`ChipFieldCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/ChipFieldCspFallbacks.java) | pass |
 | orgchart-addon | 5.4.0 | [`OrgChartView`](app/src/main/java/org/vaadin/example/ecosystem/OrgChartView.java) · [/eco/orgchart](http://localhost:8080/eco/orgchart) | chart shown, add a child | [`OrgChartCspFallbacks`](app/src/main/java/org/vaadin/example/ecosystem/fallbacks/OrgChartCspFallbacks.java) | pass |

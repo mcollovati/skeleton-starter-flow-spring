@@ -26,10 +26,10 @@ import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.server.CspViolationException;
+import com.vaadin.flow.server.ContentSecurityPolicyViolationException;
 
 /**
- * Grid and TreeGrid features under {@code vaadin.csp=strict}, with the
+ * Grid and TreeGrid features under {@code vaadin.contentSecurityPolicy=strict}, with the
  * prototype of declared Lit templates (flow-components branch
  * prototype/grid-lit-template-csp, Flow PR vaadin/flow#26960).
  * <p>
@@ -223,7 +223,7 @@ public class GridCspView extends VerticalLayout {
                     .withProperty("name", Person::name));
             try {
                 add(grid);
-            } catch (CspViolationException e) {
+            } catch (ContentSecurityPolicyViolationException e) {
                 remove(grid);
                 log.setText("refused: " + e.getClass().getSimpleName());
             }

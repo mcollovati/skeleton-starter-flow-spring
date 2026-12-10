@@ -23,7 +23,7 @@ import com.vaadin.flow.router.Route;
  * {@code addEventDataElement(String)} with an expression, which strict mode
  * refuses (case D4 in {@link EventDataPathView}).
  * <p>
- * The application runs with {@code vaadin.csp=strict}. Each case writes what
+ * The application runs with {@code vaadin.contentSecurityPolicy=strict}. Each case writes what
  * the server got to a {@code #result-<case>} span.
  */
 @com.vaadin.flow.server.auth.AnonymousAllowed @Route("event-data-element")
@@ -65,7 +65,7 @@ public class EventDataElementView extends Div {
 
     public EventDataElementView() {
         add(new H2("DomEventData<Element> (vaadin/flow#27001)"));
-        add(new Paragraph("Runs with vaadin.csp=strict."));
+        add(new Paragraph("Runs with vaadin.contentSecurityPolicy=strict."));
 
         shadowRoot();
         closestRow();

@@ -9,7 +9,7 @@
         <version>1.0-SNAPSHOT</version>
     </parent>
     <artifactId>app</artifactId>
-    <name>Application that uses the ACME add-on with vaadin.csp=strict</name>
+    <name>Application that uses the ACME add-on with vaadin.contentSecurityPolicy=strict</name>
     <packaging>jar</packaging>
 
     <dependencies>
@@ -212,7 +212,9 @@
                                     </systemPropertyVariables>
                                     <arguments>
                                         <argument>--server.port=${it.port}</argument>
-                                        <argument>--vaadin.csp=${it.csp}</argument>
+                                        <argument>--vaadin.contentSecurityPolicy=${it.csp}</argument>
+                                        <!-- Kept to read the bundle check errors of vaadin/flow#27078 -->
+                                        <argument>--logging.file.name=${project.build.directory}/server.log</argument>
                                     </arguments>
                                 </configuration>
                             </execution>

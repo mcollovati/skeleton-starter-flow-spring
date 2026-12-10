@@ -27,7 +27,7 @@ import com.microsoft.playwright.Response;
 
 /**
  * Checks {@link ChartsCspView} in a browser while the application runs with
- * {@code vaadin.csp=strict}. Run with {@code mvn -Pit verify}, which starts
+ * {@code vaadin.contentSecurityPolicy=strict}. Run with {@code mvn -Pit verify}, which starts
  * the application in the pre-integration-test phase.
  * <p>
  * Every test opens the view in a new page. After each test, the page must
@@ -170,7 +170,7 @@ class ChartsCspIT {
         selectTab("Function property");
         page.locator("#string-formatter").click();
         assertThat(page.locator("#string-formatter-result")).containsText(
-                "Refused on the server: CspViolationException: JavaScript is sent to the browser as a string");
+                "Refused on the server: ContentSecurityPolicyViolationException: JavaScript is sent to the browser as a string");
     }
 
     @Test

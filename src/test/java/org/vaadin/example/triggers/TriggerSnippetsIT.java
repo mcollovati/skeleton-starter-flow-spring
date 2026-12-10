@@ -25,7 +25,7 @@ import com.microsoft.playwright.Playwright;
 
 /**
  * Checks the views of this reproducer in a browser while the application runs
- * in production mode with {@code vaadin.csp=strict}, so Vaadin sends a
+ * in production mode with {@code vaadin.contentSecurityPolicy=strict}, so Vaadin sends a
  * Content-Security-Policy without {@code unsafe-eval}. Run with
  * {@code mvn -Pit verify}.
  * <p>
@@ -285,10 +285,10 @@ class TriggerSnippetsIT {
         assertThat(page.locator("#i2")).hasAttribute("data-outcome",
                 "IllegalArgumentException");
         assertThat(page.locator("#i3")).hasAttribute("data-outcome",
-                "CspViolationException");
+                "ContentSecurityPolicyViolationException");
         assertThat(page.locator("#i4")).hasAttribute("data-outcome",
                 "NullPointerException");
         assertThat(page.locator("#i5")).hasAttribute("data-outcome",
-                "CspViolationException");
+                "ContentSecurityPolicyViolationException");
     }
 }

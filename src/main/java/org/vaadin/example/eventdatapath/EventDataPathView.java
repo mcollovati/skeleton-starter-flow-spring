@@ -28,7 +28,7 @@ import com.vaadin.flow.router.Route;
  * {@code addEventDataElementPath(String)}, the deprecated string methods and
  * the bean-based methods.
  * <p>
- * The application runs with {@code vaadin.csp=strict}, so the browser must not
+ * The application runs with {@code vaadin.contentSecurityPolicy=strict}, so the browser must not
  * compile any event data, and the server refuses event data that the browser
  * would compile.
  * <p>
@@ -62,7 +62,7 @@ public class EventDataPathView extends Div {
 
     public EventDataPathView() {
         add(new H2("addEventDataPath (vaadin/flow#26999)"));
-        add(new Paragraph("Runs with vaadin.csp=strict."));
+        add(new Paragraph("Runs with vaadin.contentSecurityPolicy=strict."));
         setup.setId("setup");
 
         validPaths();

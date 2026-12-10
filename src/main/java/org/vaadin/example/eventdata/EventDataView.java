@@ -105,7 +105,7 @@ public class EventDataView extends VerticalLayout {
 
     public EventDataView() {
         add(new H3("DomEventData and DomEventFilter"));
-        add(new Paragraph("The app runs with vaadin.csp=warn. Declared"
+        add(new Paragraph("The app runs with vaadin.contentSecurityPolicy=warn. Declared"
                 + " snippets must not log a CSP warning. Only the cases"
                 + " marked 'string API' should log one, and also the helper"
                 + " buttons with a click listener (Remove ruler, Add ruler"

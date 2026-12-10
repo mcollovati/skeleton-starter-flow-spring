@@ -27,7 +27,7 @@ import com.microsoft.playwright.Response;
 
 /**
  * Checks {@link GridCspView} in a browser while the application runs with
- * {@code vaadin.csp=strict}. Run with {@code mvn -Pit verify}, which starts
+ * {@code vaadin.contentSecurityPolicy=strict}. Run with {@code mvn -Pit verify}, which starts
  * the application in the pre-integration-test phase.
  * <p>
  * Every test opens the view in a new page. After each test, the page must
@@ -232,7 +232,7 @@ class GridCspIT {
     void stringTemplate_refusedOnServer() {
         page.locator("#string-template").click();
         assertThat(page.locator("#log"))
-                .hasText("refused: CspViolationException");
+                .hasText("refused: ContentSecurityPolicyViolationException");
     }
 
     /**

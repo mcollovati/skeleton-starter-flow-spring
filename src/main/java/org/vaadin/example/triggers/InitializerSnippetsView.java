@@ -92,7 +92,7 @@ public class InitializerSnippetsView extends Div {
                 () -> element.addJsInitializer((JsFunction) null));
         setupCase(setup, "I5", () -> JsFunction.of("return 1;"));
 
-        add(new Paragraph("Run in production mode with vaadin.csp=strict and keep "
+        add(new Paragraph("Run in production mode with vaadin.contentSecurityPolicy=strict and keep "
                 + "the browser console open. No case may log a Content "
                 + "Security Policy violation or an error."));
         add(new Paragraph("I1: click Register, Detach, Reattach and Remove in "
@@ -103,8 +103,8 @@ public class InitializerSnippetsView extends Div {
                 new Div(new Span("init="), initCounter, new Span(" cleanup="),
                         cleanupCounter));
         add(new Paragraph("I2-I5 run when the view opens. Expected below: I2 "
-                + "IllegalArgumentException, I3 CspViolationException, I4 "
-                + "NullPointerException, I5 CspViolationException. The "
+                + "IllegalArgumentException, I3 ContentSecurityPolicyViolationException, I4 "
+                + "NullPointerException, I5 ContentSecurityPolicyViolationException. The "
                 + "server catches them, so the browser console shows "
                 + "nothing."), setup);
     }

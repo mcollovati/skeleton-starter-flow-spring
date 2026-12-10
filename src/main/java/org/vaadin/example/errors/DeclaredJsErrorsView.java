@@ -66,7 +66,7 @@ public class DeclaredJsErrorsView extends Div {
         add(button("succeeds", "Declared method succeeds, result used",
                 () -> js().succeeds().then(Integer.class,
                         value -> succeedsResult.setText("value: " + value))));
-        // For comparison. With vaadin.csp=strict the server refuses it.
+        // For comparison. With vaadin.contentSecurityPolicy=strict the server refuses it.
         add(button("string-throws", "executeJs(String) throws", () -> {
             try {
                 UI.getCurrent().getPage()

@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Expected: a delegate with allowDefault=true is scheduled after the change.
  * Actual: nothing is scheduled.
  */
-@SpringBootTest(properties = "vaadin.csp=warn")
+@SpringBootTest(properties = "vaadin.contentSecurityPolicy=warn")
 class DelegateOptionsTest extends SpringBrowserlessTest {
 
     @JsDefinition

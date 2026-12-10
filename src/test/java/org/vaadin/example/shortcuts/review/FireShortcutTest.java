@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * main: passes. Branch: fails with ExceptionInInitializerError /
  * NoSuchMethodException from MockFilterJsonObject.
  */
-@SpringBootTest(properties = "vaadin.csp=warn")
+@SpringBootTest(properties = "vaadin.contentSecurityPolicy=warn")
 class FireShortcutTest extends SpringBrowserlessTest {
 
     @Test

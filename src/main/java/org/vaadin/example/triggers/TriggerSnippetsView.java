@@ -33,7 +33,7 @@ import com.vaadin.flow.signals.local.ValueSignal;
 
 /**
  * One row per trigger or action that vaadin/flow#26889 declares as snippets.
- * The application runs with {@code vaadin.csp=strict}, so wiring a trigger
+ * The application runs with {@code vaadin.contentSecurityPolicy=strict}, so wiring a trigger
  * must not make the browser compile any JavaScript. Each row writes its
  * outcome into the element with the id {@code <case>-result}.
  */
@@ -46,7 +46,7 @@ public class TriggerSnippetsView extends Div {
 
     public TriggerSnippetsView() {
         setId("trigger-snippets");
-        add(new Paragraph("Run in production mode with vaadin.csp=strict and keep "
+        add(new Paragraph("Run in production mode with vaadin.contentSecurityPolicy=strict and keep "
                 + "the browser console open. No case may log a Content "
                 + "Security Policy violation or an error."));
 

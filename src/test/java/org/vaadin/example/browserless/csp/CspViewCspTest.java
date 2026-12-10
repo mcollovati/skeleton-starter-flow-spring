@@ -16,7 +16,7 @@ import org.vaadin.example.browserless.csp.CspViolationCollector.Violation;
  * Runs the view in the warn mode and checks which of its call sites would
  * break under a strict CSP.
  */
-@SpringBootTest(properties = "vaadin.csp=warn")
+@SpringBootTest(properties = "vaadin.contentSecurityPolicy=warn")
 class CspViewCspTest extends SpringBrowserlessTest {
 
     @RegisterExtension

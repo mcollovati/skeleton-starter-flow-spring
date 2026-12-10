@@ -16,8 +16,8 @@ public class ExecuteJsCasesView extends VerticalLayout {
     public ExecuteJsCasesView() {
         add(new H2("PR #26699: simple executeJs call sites as JS definitions"));
         add(new Paragraph(
-                "Run with vaadin.csp=warn. Every case below must work, and the "
-                        + "server log must not show a CspViolationReporter "
+                "Run with vaadin.contentSecurityPolicy=warn. Every case below must work, and the "
+                        + "server log must not show a ContentSecurityPolicyViolationReporter "
                         + "warning that names Page.ensureResizeListener, "
                         + "Element.flashClass, AuthenticationContext.logout "
                         + "or AbstractNavigationStateRenderer."));

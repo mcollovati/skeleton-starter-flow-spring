@@ -19,7 +19,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 
 /**
- * Checks {@link ChartsDeclaredFunctionView} under {@code vaadin.csp=strict}:
+ * Checks {@link ChartsDeclaredFunctionView} under {@code vaadin.contentSecurityPolicy=strict}:
  * the declared formatter inside the configuration formats the data labels, and
  * the page reports no CSP violation and no console error.
  */

@@ -15,7 +15,7 @@ import org.vaadin.example.browserless.SkeletonView;
  * The skeleton view uses no string JavaScript. On 25.4.0-alpha5 Flow (UI,
  * Page) and Button did (reported as VAADIN); on Flow main they no longer do.
  */
-@SpringBootTest(properties = "vaadin.csp=warn")
+@SpringBootTest(properties = "vaadin.contentSecurityPolicy=warn")
 class SkeletonViewCspTest extends SpringBrowserlessTest {
 
     @RegisterExtension

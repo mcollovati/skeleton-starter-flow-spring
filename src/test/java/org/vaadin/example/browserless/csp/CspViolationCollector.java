@@ -21,7 +21,7 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.slf4j.LoggerFactory;
 
 /**
- * Collects the warnings that Flow logs in the {@code vaadin.csp=warn} mode and
+ * Collects the warnings that Flow logs in the {@code vaadin.contentSecurityPolicy=warn} mode and
  * sorts each one by who made the call:
  * <ul>
  * <li>APP: application code called the API directly. The application must
@@ -40,7 +40,7 @@ import org.slf4j.LoggerFactory;
 public class CspViolationCollector implements BeforeAllCallback,
         BeforeEachCallback, AfterEachCallback, AfterAllCallback {
 
-    private static final String REPORTER = "com.vaadin.flow.internal.CspViolationReporter";
+    private static final String REPORTER = "com.vaadin.flow.internal.ContentSecurityPolicyViolationReporter";
     private static final String APP_PACKAGE = "org.vaadin.example.";
 
     /** Frames of the Flow APIs that report the call. */

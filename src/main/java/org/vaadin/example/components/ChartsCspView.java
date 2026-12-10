@@ -24,10 +24,10 @@ import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsInvokers;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.server.CspViolationException;
+import com.vaadin.flow.server.ContentSecurityPolicyViolationException;
 
 /**
- * Charts under {@code vaadin.csp=strict}, with flow-components PR #10714.
+ * Charts under {@code vaadin.contentSecurityPolicy=strict}, with flow-components PR #10714.
  * <p>
  * Charts sends its own JavaScript as declared calls, so ordinary charts work.
  * What does not work yet are the function properties, such as
@@ -85,7 +85,7 @@ public class ChartsCspView extends VerticalLayout {
 
         add(new H2("Charts with a strict Content Security Policy"),
                 new Paragraph("""
-                        The application runs with vaadin.csp=strict, so the \
+                        The application runs with vaadin.contentSecurityPolicy=strict, so the \
                         browser refuses any JavaScript that it would have to \
                         compile from a string. Charts sends its own JavaScript \
                         from the bundle, so ordinary charts work. Function \
@@ -173,7 +173,7 @@ public class ChartsCspView extends VerticalLayout {
                         // Sends the configuration, which has a _fn_ property
                         chart.drawChart();
                         result.setText("drawn");
-                    } catch (CspViolationException e) {
+                    } catch (ContentSecurityPolicyViolationException e) {
                         LOGGER.warn("Chart with a string formatter refused",
                                 e);
                         result.setText("Refused on the server: "
@@ -188,13 +188,13 @@ public class ChartsCspView extends VerticalLayout {
                 function properties send JavaScript source as a string, which \
                 the browser would compile with eval. With flow-components \
                 #10714, the server checks the configuration when it sends it, \
-                and strict mode throws CspViolationException. The browser \
+                and strict mode throws ContentSecurityPolicyViolationException. The browser \
                 never receives the chart, so its console stays empty: the \
                 result appears below, and the stack trace in the server \
                 log."""), code("""
                 conf.getTooltip().setFormatter(
                         "function() { return 'Value: ' + this.y; }");
-                // Throws CspViolationException in strict mode
+                // Throws ContentSecurityPolicyViolationException in strict mode
                 chart.drawChart();
                 """), button, result);
     }

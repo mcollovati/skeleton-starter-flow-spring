@@ -22,7 +22,7 @@ import com.vaadin.flow.router.Route;
  * paths are generated into the bundle at build time, so the browser runs them
  * without compiling anything.
  * <p>
- * The application runs with {@code vaadin.csp=strict}, so the browser must not
+ * The application runs with {@code vaadin.contentSecurityPolicy=strict}, so the browser must not
  * compile any event data, and the server refuses event data that the browser
  * would compile.
  * <p>
@@ -46,7 +46,7 @@ public class BundledEventDataView extends Div {
 
     public BundledEventDataView() {
         add(new H2("@EventData from the bundle (vaadin/flow#27000)"));
-        add(new Paragraph("Runs with vaadin.csp=strict."));
+        add(new Paragraph("Runs with vaadin.contentSecurityPolicy=strict."));
         setup.setId("setup");
 
         mixedEventData();

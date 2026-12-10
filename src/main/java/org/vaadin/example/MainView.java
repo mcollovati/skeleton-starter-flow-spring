@@ -14,6 +14,11 @@ import org.vaadin.example.eventdata.SideEffectsView;
 import org.vaadin.example.eventdatapath.EventDataElementView;
 import org.vaadin.example.eventdatapath.EventDataPathView;
 import org.vaadin.example.executejs.ExecuteJsCasesView;
+import org.vaadin.example.gridvisibility.ConnectorVisibilityView;
+import org.vaadin.example.gridvisibility.GridVisibilityView;
+import org.vaadin.example.gridvisibility.MessageListVisibilityView;
+import org.vaadin.example.gridvisibility.RendererMenuVisibilityView;
+import org.vaadin.example.pagecalls.PageCallsView;
 import org.vaadin.example.shortcuts.ManyShortcutsView;
 import org.vaadin.example.shortcuts.ShortcutCasesView;
 import org.vaadin.example.snippets.DynamicImportView;
@@ -42,8 +47,8 @@ public class MainView extends VerticalLayout {
 
     public MainView() {
         add(new H2("CSP reproducers"));
-        add(new Paragraph("The application runs with vaadin.csp=strict. "
-                + "Use -Dvaadin.csp=warn to see the warnings instead."));
+        add(new Paragraph("The application runs with vaadin.contentSecurityPolicy=strict. "
+                + "Use -Dvaadin.contentSecurityPolicy=warn to see the warnings instead."));
 
         group("Declared JavaScript snippets (vaadin/flow#26830)",
                 "docs/CSP-NOTES.md, docs/DYNAMIC-IMPORT-NOTES.md",
@@ -85,6 +90,17 @@ public class MainView extends VerticalLayout {
                 link("Charts", ChartsCspView.class),
                 link("Charts, declared function",
                         ChartsDeclaredFunctionView.class));
+        group("JS calls for hidden elements (vaadin/flow#27810, flow-components#10960)",
+                "docs/PAGE-CALLS-NOTES.md",
+                link("Page calls (cases A-S)", PageCallsView.class),
+                link("Grids that switch between visible and hidden",
+                        GridVisibilityView.class),
+                link("Other components with a connector",
+                        ConnectorVisibilityView.class),
+                link("MessageList data while hidden",
+                        MessageListVisibilityView.class),
+                link("LitRenderer and ContextMenu while hidden",
+                        RendererMenuVisibilityView.class));
         group("Browserless tests (src/test/.../browserless)",
                 "docs/CSP-BROWSERLESS.md",
                 link("CSP view", CspView.class),

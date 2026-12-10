@@ -61,7 +61,7 @@ public class PasteSnippetsView extends Div {
                                 + file.fileName()))
                         .build());
 
-        add(new Paragraph("Run in production mode with vaadin.csp=strict and keep "
+        add(new Paragraph("Run in production mode with vaadin.contentSecurityPolicy=strict and keep "
                 + "the browser console open. No case may log a Content "
                 + "Security Policy violation or an error."));
         section("P1 paste text and HTML",

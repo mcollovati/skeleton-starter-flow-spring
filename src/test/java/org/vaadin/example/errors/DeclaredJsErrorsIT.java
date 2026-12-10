@@ -31,7 +31,7 @@ import com.microsoft.playwright.Playwright;
  * instead, and Flow does not report it.
  * <p>
  * Run with {@code -Dit.csp=off} against an application started with
- * {@code -Dvaadin.csp=off} to check the {@code executeJs(String)} case too.
+ * {@code -Dvaadin.contentSecurityPolicy=off} to check the {@code executeJs(String)} case too.
  */
 class DeclaredJsErrorsIT {
 
@@ -149,7 +149,7 @@ class DeclaredJsErrorsIT {
             assertReported("string-throws");
         } else {
             assertThat(page.locator("#string-result"))
-                    .hasText("refused: CspViolationException");
+                    .hasText("refused: ContentSecurityPolicyViolationException");
         }
     }
 

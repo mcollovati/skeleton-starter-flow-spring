@@ -12,7 +12,7 @@ import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsInvokers;
 import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.server.CspViolationException;
+import com.vaadin.flow.server.ContentSecurityPolicyViolationException;
 
 /**
  * Exercises every supported shape of a JsSnippet (PR #26729). Each case
@@ -110,8 +110,8 @@ public class SnippetView extends VerticalLayout {
                         .showDash(S.prefixed("x", "y", "z")));
 
         // Contrast: a string executeJs expression is compiled with new
-        // Function, which needs unsafe-eval. Under CspMode.STRICT the server
-        // refuses it with a CspViolationException before it is ever sent, so the
+        // Function, which needs unsafe-eval. Under ContentSecurityPolicyMode.STRICT the server
+        // refuses it with a ContentSecurityPolicyViolationException before it is ever sent, so the
         // snippet (still eval-free itself) never reaches a compile step.
         Div viaString = new Div();
         viaString.add(new Paragraph("viaString (expect: blocked server-side)"));
@@ -122,7 +122,7 @@ public class SnippetView extends VerticalLayout {
         try {
             viaStringOut.getElement().executeJs("this.textContent = $0('world')",
                     S.labeled("stringy"));
-        } catch (CspViolationException e) {
+        } catch (ContentSecurityPolicyViolationException e) {
             viaStringOut.setText("blocked: " + e.getMessage());
         }
 

@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * The single-String locator gets one delegate (control case). The variadic
  * locator gets two. Expected: one in both cases.
  */
-@SpringBootTest(properties = "vaadin.csp=warn")
+@SpringBootTest(properties = "vaadin.contentSecurityPolicy=warn")
 class DuplicateDelegateTest extends SpringBrowserlessTest {
 
     @JsDefinition

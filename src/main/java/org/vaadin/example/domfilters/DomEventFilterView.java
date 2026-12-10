@@ -18,11 +18,13 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.html.UnorderedList;
 import com.vaadin.flow.component.EventData;
 import com.vaadin.flow.dom.DebouncePhase;
+import com.vaadin.flow.dom.DomListenerRegistration;
+import com.vaadin.flow.js.JsSnippets;
 import com.vaadin.flow.router.Route;
 
 /**
  * Cases for vaadin/flow#27023: {@code @DomEvent} filters that are not property
- * paths run from the bundle, so they work with {@code vaadin.csp=strict}. See
+ * paths run from the bundle, so they work with {@code vaadin.contentSecurityPolicy=strict}. See
  * DOM-EVENT-FILTER-NOTES.md for the case table.
  */
 @com.vaadin.flow.server.auth.AnonymousAllowed @Route("dom-event-filters")
@@ -135,7 +137,7 @@ public class DomEventFilterView extends Div {
     private final UnorderedList setup = new UnorderedList();
 
     public DomEventFilterView() {
-        add(new Paragraph("Run in production mode with vaadin.csp=strict and keep "
+        add(new Paragraph("Run in production mode with vaadin.contentSecurityPolicy=strict and keep "
                 + "the browser console open. No case may log a Content "
                 + "Security Policy violation or an error."));
 
@@ -258,7 +260,7 @@ public class DomEventFilterView extends Div {
         Span runtimeResult = new Span("setFilter: " + runtimeOutcome);
         runtimeResult.setId("f9-outcome");
         section("F9 setFilter(String) at runtime",
-                "Expected: 'setFilter: CspViolationException' next to the "
+                "Expected: 'setFilter: ContentSecurityPolicyViolationException' next to the "
                         + "button. The server catches it, so the browser "
                         + "console shows nothing. The listener was added "
                         + "before setFilter, so it stays registered without "
@@ -313,6 +315,212 @@ public class DomEventFilterView extends Div {
                         + "event. Click it normally. Expected: button=1 "
                         + "outer=1.",
                 stopResult, stopOuter, stopOut);
+
+        addFilterByPropertyCases();
+    }
+
+    private static final FilterSnippets FILTERS = JsSnippets
+            .of(FilterSnippets.class);
+
+    /**
+     * Cases for vaadin/flow#27635: setFilterByProperty(String) at runtime.
+     */
+    private void addFilterByPropertyCases() {
+        add(new H2("setFilterByProperty (vaadin/flow#27635)"));
+
+        // F12: an event path
+        PlainButton shift = new PlainButton("f12-button", "Click");
+        Span shiftOut = out("f12-out");
+        int[] shiftCount = { 0 };
+        DomListenerRegistration[] shiftReg = new DomListenerRegistration[1];
+        String shiftOutcome = setupCase("F12",
+                () -> shiftReg[0] = shift.getElement()
+                        .addEventListener("click", e -> shiftOut
+                                .setText("shift clicks=" + (++shiftCount[0])))
+                        .setFilterByProperty("event.shiftKey"));
+        section("F12 setFilterByProperty(\"event.shiftKey\")",
+                "Expected: 'OK filter=event.shiftKey'. Click 'Click': "
+                        + "nothing happens. Shift-click it. Expected: shift "
+                        + "clicks=1.",
+                outcome("f12", shiftOutcome, shiftReg[0]), shift, shiftOut);
+
+        // F13: an element path with ?. and preventDefault
+        Checkbox locked = new Checkbox("f13-checkbox");
+        locked.getElement().setAttribute("data-locked", "yes");
+        Span lockedOut = out("f13-out");
+        int[] lockedCount = { 0 };
+        DomListenerRegistration[] lockedReg = new DomListenerRegistration[1];
+        String lockedOutcome = setupCase("F13",
+                () -> lockedReg[0] = locked.getElement()
+                        .addEventListener("click", e -> lockedOut.setText(
+                                "locked clicks=" + (++lockedCount[0])))
+                        .setFilterByProperty("element.dataset?.locked")
+                        .preventDefault());
+        NativeButton unlock = new NativeButton("Unlock",
+                e -> locked.getElement().removeAttribute("data-locked"));
+        unlock.setId("f13-unlock");
+        section("F13 setFilterByProperty(\"element.dataset?.locked\") with "
+                + "preventDefault",
+                "Click the checkbox. Expected: locked clicks=1, and the "
+                        + "checkbox stays unchecked. Click 'Unlock', then the "
+                        + "checkbox: it gets checked and the count stays 1.",
+                outcome("f13", lockedOutcome, lockedReg[0]), locked, unlock,
+                lockedOut);
+
+        // F14: ?. on a property that is null must not throw in the browser
+        PlainButton marker = new PlainButton("f14-button", "");
+        Span markerOut = out("f14-out");
+        int[] markerCount = { 0 };
+        DomListenerRegistration[] markerReg = new DomListenerRegistration[1];
+        String markerOutcome = setupCase("F14",
+                () -> markerReg[0] = marker.getElement()
+                        .addEventListener("click", e -> markerOut
+                                .setText("clicks=" + (++markerCount[0])))
+                        .setFilterByProperty(
+                                "element.firstElementChild?.dataset.on"));
+        marker.getElement().appendChild(
+                new com.vaadin.flow.dom.Element("b").setText("Click"));
+        NativeButton addMarker = new NativeButton("Add marker", e -> {
+            marker.getElement().removeAllChildren();
+            marker.getElement().appendChild(new com.vaadin.flow.dom.Element(
+                    "b").setText("Click").setAttribute("data-on", "x"));
+        });
+        addMarker.setId("f14-add");
+        NativeButton removeChildren = new NativeButton("Remove child",
+                e -> {
+                    marker.getElement().removeAllChildren();
+                    marker.getElement().setText("Click");
+                });
+        removeChildren.setId("f14-remove");
+        section("F14 setFilterByProperty(\"element.firstElementChild?"
+                + ".dataset.on\")",
+                "Click 'Click': nothing happens (child without data-on). "
+                        + "Click 'Remove child', then 'Click': nothing "
+                        + "happens and the console shows no TypeError. Click "
+                        + "'Add marker', then 'Click'. Expected: clicks=1.",
+                outcome("f14", markerOutcome, markerReg[0]), marker,
+                removeChildren, addMarker, markerOut);
+
+        // F15: strings that are not a property path are refused on the
+        // server, and the previous filter stays
+        PlainButton kept = new PlainButton("f15-button", "Click");
+        Span keptOut = out("f15-out");
+        int[] keptCount = { 0 };
+        DomListenerRegistration keptReg = kept.getElement()
+                .addEventListener("click", e -> keptOut
+                        .setText("shift clicks=" + (++keptCount[0])))
+                .setFilterByProperty("event.shiftKey");
+        String[] notPaths = { "event.button === 0", "", " event.shiftKey",
+                "window.name", "this.value", "event.key.length()",
+                "event['key']", "event.", "event..key", "!event.shiftKey" };
+        UnorderedList refused = new UnorderedList();
+        for (int i = 0; i < notPaths.length; i++) {
+            String path = notPaths[i];
+            String outcome = setupCase("F15-" + (i + 1),
+                    () -> keptReg.setFilterByProperty(path));
+            ListItem item = new ListItem(
+                    "\"" + path + "\": " + outcome + lastMessage());
+            item.setId("f15-" + (i + 1));
+            refused.add(item);
+        }
+        Span keptFilter = new Span("filter=" + keptReg.getFilter());
+        keptFilter.setId("f15-filter");
+        section("F15 strings that are not a property path",
+                "Expected: every string below is refused with "
+                        + "IllegalArgumentException, and the filter stays "
+                        + "event.shiftKey. Click 'Click': nothing happens. "
+                        + "Shift-click it. Expected: shift clicks=1.",
+                refused, keptFilter, kept, keptOut);
+
+        // F16: null clears the filter
+        PlainButton cleared = new PlainButton("f16-button", "Click");
+        Span clearedOut = out("f16-out");
+        int[] clearedCount = { 0 };
+        DomListenerRegistration[] clearedReg = new DomListenerRegistration[1];
+        String clearedOutcome = setupCase("F16",
+                () -> clearedReg[0] = cleared.getElement()
+                        .addEventListener("click", e -> clearedOut
+                                .setText("clicks=" + (++clearedCount[0])))
+                        .setFilterByProperty("event.shiftKey")
+                        .setFilterByProperty(null));
+        section("F16 setFilterByProperty(\"event.shiftKey\") then (null)",
+                "Expected: 'OK filter=null'. Click 'Click'. Expected: "
+                        + "clicks=1.",
+                outcome("f16", clearedOutcome, clearedReg[0]), cleared,
+                clearedOut);
+
+        // F17: a path replaces a declared filter
+        PlainButton toPath = new PlainButton("f17-button", "Click");
+        Span toPathOut = out("f17-out");
+        int[] toPathCount = { 0 };
+        DomListenerRegistration[] toPathReg = new DomListenerRegistration[1];
+        String toPathOutcome = setupCase("F17",
+                () -> toPathReg[0] = toPath.getElement()
+                        .addEventListener("click", e -> toPathOut
+                                .setText("shift clicks=" + (++toPathCount[0])))
+                        .setFilterExpression(FILTERS.altKey())
+                        .setFilterByProperty("event.shiftKey"));
+        section("F17 setFilterExpression(altKey) then "
+                + "setFilterByProperty(\"event.shiftKey\")",
+                "Expected: 'OK filter=event.shiftKey'. Alt-click 'Click': "
+                        + "nothing happens. Shift-click it. Expected: shift "
+                        + "clicks=1.",
+                outcome("f17", toPathOutcome, toPathReg[0]), toPath,
+                toPathOut);
+
+        // F18: a declared filter replaces a path
+        PlainButton toDeclared = new PlainButton("f18-button", "Click");
+        Span toDeclaredOut = out("f18-out");
+        int[] toDeclaredCount = { 0 };
+        DomListenerRegistration[] toDeclaredReg = new DomListenerRegistration[1];
+        String toDeclaredOutcome = setupCase("F18",
+                () -> toDeclaredReg[0] = toDeclared.getElement()
+                        .addEventListener("click", e -> toDeclaredOut.setText(
+                                "alt clicks=" + (++toDeclaredCount[0])))
+                        .setFilterByProperty("event.shiftKey")
+                        .setFilterExpression(FILTERS.altKey()));
+        section("F18 setFilterByProperty(\"event.shiftKey\") then "
+                + "setFilterExpression(altKey)",
+                "Expected: 'OK filter=null'. Shift-click 'Click': nothing "
+                        + "happens. Alt-click it. Expected: alt clicks=1.",
+                outcome("f18", toDeclaredOutcome, toDeclaredReg[0]),
+                toDeclared, toDeclaredOut);
+
+        // F19: the filter changes after the listener is in the browser
+        PlainButton changed = new PlainButton("f19-button", "Click");
+        Span changedOut = out("f19-out");
+        Span changedFilter = new Span();
+        changedFilter.setId("f19-filter");
+        int[] changedCount = { 0 };
+        DomListenerRegistration changedReg = changed.getElement()
+                .addEventListener("click", e -> changedOut
+                        .setText("clicks=" + (++changedCount[0])))
+                .setFilterByProperty("event.shiftKey");
+        changedFilter.setText("filter=" + changedReg.getFilter());
+        NativeButton toAlt = new NativeButton("Use event.altKey", e -> {
+            changedReg.setFilterByProperty("event.altKey");
+            changedFilter.setText("filter=" + changedReg.getFilter());
+        });
+        toAlt.setId("f19-switch");
+        section("F19 setFilterByProperty after the listener is in the browser",
+                "Shift-click 'Click'. Expected: clicks=1. Click 'Use "
+                        + "event.altKey'. Shift-click 'Click': nothing "
+                        + "happens. Alt-click it. Expected: clicks=2.",
+                changedFilter, changed, toAlt, changedOut);
+    }
+
+    private String lastMessage = "";
+
+    private String lastMessage() {
+        return lastMessage.isEmpty() ? "" : " (" + lastMessage + ")";
+    }
+
+    private Span outcome(String id, String outcome,
+            DomListenerRegistration registration) {
+        Span span = new Span(outcome + " filter="
+                + (registration == null ? "-" : registration.getFilter()));
+        span.setId(id + "-outcome");
+        return span;
     }
 
     private Span out(String id) {
@@ -337,8 +545,10 @@ public class DomEventFilterView extends Div {
         try {
             action.run();
             outcome = "OK";
+            lastMessage = "";
         } catch (RuntimeException e) {
             outcome = e.getClass().getSimpleName();
+            lastMessage = String.valueOf(e.getMessage());
         }
         ListItem item = new ListItem(name + ": " + outcome);
         item.setId("setup-" + name);

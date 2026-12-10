@@ -30,7 +30,7 @@ import com.microsoft.playwright.Response;
 
 /**
  * Checks {@link BundledEventDataView} in a browser while the application runs
- * with {@code vaadin.csp=strict}. Run with {@code mvn -Pit verify}, which
+ * with {@code vaadin.contentSecurityPolicy=strict}. Run with {@code mvn -Pit verify}, which
  * starts the application in the pre-integration-test phase.
  * <p>
  * Every test opens the view in a new page. After each test, the page must
@@ -164,7 +164,7 @@ class BundledEventDataIT {
     }
 
     // A5: bundled since vaadin/flow@d3f860ec38 (in #27000), so strict mode
-    // accepts it (before: CspViolationException)
+    // accepts it (before: ContentSecurityPolicyViolationException)
     @Test
     void elementExpression_bundled_accepted() {
         assertOutcome("element-expression", "OK");
@@ -173,7 +173,7 @@ class BundledEventDataIT {
     // A6
     @Test
     void stringApiWithSameExpression_refusedByStrictMode() {
-        assertOutcome("string-api-same-expression", "CspViolationException");
+        assertOutcome("string-api-same-expression", "ContentSecurityPolicyViolationException");
     }
 
     private List<String> functionIds() {

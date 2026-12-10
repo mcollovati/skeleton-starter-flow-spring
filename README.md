@@ -1,11 +1,17 @@
 # CSP reproducers, all in one application
 
 This branch (`repro/csp-all`) collects the use cases of the CSP reproducer
-branches into one Spring Boot application. The original branches are not
-changed. Use them when you need the exact state that was tested for a PR.
+branches into one place. The original branches are not changed. Use them
+when you need the exact state that was tested for a PR.
 
-Vaadin 25.4-SNAPSHOT (Flow `main`). The application runs with
-`vaadin.csp=strict`. Open http://localhost:8080/ for an index of all cases.
+Vaadin **25.4.0-rc4**, Spring Boot 4.2.0. The root application runs with
+`vaadin.contentSecurityPolicy=strict`. Open http://localhost:8080/ for an
+index of all cases.
+
+The root is one Spring Boot application. Five folders are separate Maven
+projects, because they need their own build setup (an add-on module, Maven
+profiles, a Spring Security setup or an application filter). They are not
+part of the root build.
 
 ## Where each case comes from
 
@@ -18,17 +24,25 @@ Vaadin 25.4-SNAPSHOT (Flow `main`). The application runs with
 | `eventdata` | `repro/event-data-snippets` | #25658 | `docs/EVENT-DATA-NOTES.md` |
 | `eventdatapath` | `repro/add-event-data-path` | #26999, #27001 | `docs/EVENT-DATA-PATH-NOTES.md` |
 | `bundledeventdata` | `repro/bundled-event-data` | #27000 | `docs/BUNDLED-EVENT-DATA-NOTES.md` |
-| `domfilters` | `repro/bundled-dom-event-filters-27023` | #27023 | `docs/DOM-EVENT-FILTER-NOTES.md` |
+| `domfilters` | `repro/bundled-dom-event-filters-27023` (F1–F19) | #27023 | `docs/DOM-EVENT-FILTER-NOTES.md` |
 | `shortcuts` | `repro/declare-shortcut-javascript` | #26953 | `docs/SHORTCUT-NOTES.md` |
 | `components` | `repro/grid-strict-csp`, `repro/charts-strict-csp` | | `docs/GRID-CSP-NOTES.md`, `docs/CHARTS-CSP-NOTES.md` |
 | `browserless` | `repro/csp-browserless` | | `docs/CSP-BROWSERLESS.md` |
-| `addon-fallback/` | `repro/addon-csp-fallback-ecosystem` + case 15 of `repro/addon-csp-fallback-layer1` | #26153, PR #27128 | `addon-fallback/README.md` |
+| `pagecalls` | `demo/page-calls-27769` | #27810, flow-components#10960 | `docs/PAGE-CALLS-NOTES.md` |
+| `gridvisibility` | new on this branch | #27810, flow-components#10960, #10891 | `docs/PAGE-CALLS-NOTES.md` |
+| `addon-fallback/` | `repro/addon-csp-fallback-ecosystem-reachability` (`repro/addon-csp-fallback-ecosystem` + case 15 of `repro/addon-csp-fallback-layer1`) | #26153, #27128, #27077, #27078 | `addon-fallback/README.md` |
+| `js-definition-reachability/` | `repro/js-definition-reachability-fallbacks` | #27077, #27078, #27441, #27423, #27424, #27425, #27493, #27568, #27821, #27853 | `js-definition-reachability/README.md` |
+| `spring-security-nonce/` | `repro/csp-spring-security-nonce` | #27471, #27612, #27765 | `spring-security-nonce/README.md` |
+| `manual-overrides/` | `repro/csp-manual-overrides` | docs#6882 | `manual-overrides/README.md` |
+| `enforced-header/` | `repro/csp-enforced-header-no-warning` | #27764, #27766 | `enforced-header/README.md` |
+| `negative-control/` | new on this branch | | `negative-control/renderer-menu/README.md` |
 
-Packages are under `org.vaadin.example`, in `src/main/java` and
+Packages of the root are under `org.vaadin.example`, in `src/main/java` and
 `src/test/java`. Routes are the same as in the source branches.
 
-The notes in `docs/` are copied from the source branches. Their results and
-dates describe the Flow build that was tested at that time. Build commands in
+The notes in `docs/` and the READMEs of the folders are copied from the
+source branches. Their results and dates describe the Flow build that was
+tested at that time, unless a section says 25.4.0-rc4. Build commands in
 them refer to the layout of the source branch.
 
 ## Changes compared with the source branches
@@ -43,70 +57,140 @@ them refer to the layout of the source branch.
   `@AnonymousAllowed`.
 - That branch set `@Push(transport = WEBSOCKET)` on `Application`. Here only
   `LogoutView` turns on push, so that push does not change the other cases.
-- `vaadin.csp=strict` for all cases. The `js-snippets`, `event-data-snippets`,
-  `declare-simple-executejs-calls` and shortcut branches used `warn`. Use
-  `-Dvaadin.csp=warn` to get the warnings instead.
+- `vaadin.contentSecurityPolicy=strict` for all cases. The `js-snippets`,
+  `event-data-snippets`, `declare-simple-executejs-calls` and shortcut
+  branches used `warn`. Use `-Dvaadin.contentSecurityPolicy=warn` to get
+  the warnings instead.
 - The Node check scripts of `declare-simple-executejs-calls` (`check/`) are
   not included.
 - `@AnonymousAllowed` is written fully qualified on the `@Route` line, so
   that line numbers in the views stay the same as in the source branches
   (tests and notes refer to them).
 - `/sample.txt` is public in `SecurityConfig`, for the trigger cases.
-- The shortcut review tests run with `vaadin.csp=warn`, the default of their
-  source branch.
+- The shortcut review tests run with `vaadin.contentSecurityPolicy=warn`,
+  the default of their source branch.
 - Updated to the merged Flow API: `@JsCalledWith` is now
-  `@JsFunctionParameterNames` (vaadin/flow#27018), and `OpenInNewTab.onClick`
+  `@JsFunctionParameterNames` (vaadin/flow#27018), `OpenInNewTab.onClick`
   is now `Download.onClick(..., DownloadTarget.NEW_TAB)` (vaadin/flow#27074),
   and every `@JsDefinition` extends `JsInvokers` or `JsSnippets`
   (vaadin/flow#27152).
+- Renamed for 25.4.0-rc4 (vaadin/flow#27176), in all folders:
+  `vaadin.csp` is now `vaadin.contentSecurityPolicy`, `CspViolationException`
+  is now `ContentSecurityPolicyViolationException`, and the violation
+  reporter logger is
+  `com.vaadin.flow.internal.ContentSecurityPolicyViolationReporter`.
+- The folders use the released 25.4.0-rc4 (no snapshot BOMs) and Spring
+  Boot 4.2.0. Copied without `.github`, `.idea`, `.mvn`, `mvnw`, `LICENSE`
+  and the generated bundles.
+- `pagecalls`: `PageCallsView` is at `/page-calls` without the main layout.
+- `manual-overrides/check/check.mjs` and `enforced-header/check/check.sh` are
+  new: they run the cases that the source branches describe as manual steps.
 - Not included: `csp-demo` (no own commits), `repro/event-data-bean-decoding`
   (25.3, not CSP), `repro/native-snippet-type-proxy` (Quarkus native) and
   `repro/js-definition-optimize-bundle` (a build-time bundle issue).
 
-## Running
+## JS calls for hidden elements (vaadin/flow#27810)
 
-Install Flow `main` (including `flow-client`) first, see the notes.
+25.4 changed how JavaScript calls are ordered, and Flow now holds a page
+call with an element argument while that element is hidden.
+`docs/PAGE-CALLS-NOTES.md` has the cases, the results and the negative
+controls:
+
+| Route | IT | Tests | What |
+|---|---|---|---|
+| `/page-calls` | `PageCallsIT` | 21 | page calls with element arguments, `@OptionalElement`, order, errors |
+| `/grid-visibility` | `GridVisibilityIT` | 16 | Grid, TreeGrid and Grid Pro that are hidden and shown, call order |
+| `/connector-visibility` | `ConnectorVisibilityIT` | 12 | ComboBox, MultiSelectComboBox, DatePicker, TimePicker, Tabs, VirtualList |
+| `/message-list-visibility` | `MessageListVisibilityIT` | 7 | MessageList items and text are not sent while the list is hidden |
+| `/renderer-menu-visibility` | `RendererMenuVisibilityIT` | 10 | LitRenderer captures and data, ContextMenu targets |
+
+## Running
 
 ```
 ./mvnw spring-boot:run                    # development mode
 ./mvnw test                               # browserless and review tests
 # all Playwright ITs, production mode; -Dtest=NONE skips the unit tests,
-# because some of them fail on purpose (see below)
+# because one of them fails on purpose (see below)
 ./mvnw -Pit clean verify -Dvaadin.force.production.build=true \
     -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false
 ./mvnw -Pit verify -Dit.test=GridCspIT    # one IT
 ```
 
-The ITs use Playwright and open `http://localhost:8080` (change it with
-`-Dit.baseUrl`).
+The ITs use Playwright with Google Chrome and open `http://localhost:8080`
+(change it with `-Dit.baseUrl`).
 
-## Results on 2026-11-23 (Flow `main` 99a61c1043)
+Each folder has its own README with its commands. `scripts/run-all.sh` runs
+the root and every folder, with every Maven profile and Spring profile
+that the READMEs describe, and writes a summary.
 
-Playwright ITs: 94 of 94 pass. Unit and browserless tests: 13 of 14 pass.
+## Results on 2026-12-10 (25.4.0-rc4)
 
-`DelegateOptionsTest` fails on purpose: it reproduces an open bug (see
-`docs/SHORTCUT-NOTES.md`).
+| Part | Result |
+|---|---|
+| Root, unit and browserless tests | 13 of 14 pass |
+| Root, Playwright ITs (production, strict) | 168 of 168 pass |
+| `addon-fallback/` | 34 of 37 pass |
+| `js-definition-reachability/`, 9 profile sets in production | 111 tests each; only the expected failures below |
+| `js-definition-reachability/`, development mode | `ModuleCallsIT` 23 of 24 (4 skipped); `SnippetImportIT` only the expected failures |
+| `js-definition-reachability/scripts/27568-cases.sh` | 17 of 17 |
+| `spring-security-nonce/`, production, 19 cases × `CspCaseIT` | 209 of 209 |
+| `spring-security-nonce/`, development, 14 cases × `CspDevModeIT` | 42 of 42 (14 skipped, production only) |
+| `manual-overrides/check/check.mjs` | overrides 9 of 9, baseline 7 of 7 |
+| `enforced-header/check/check.sh` | 6 of 6 |
 
-Four assertions were updated to Flow `main`, because Flow changed after the
-source branch was tested (the notes in `docs/` say what changed):
+Expected failures:
 
-- `BundledEventDataIT` A5 and `EventDataPathIT` E2: the expression is now
-  bundled (vaadin/flow#27000), so strict mode accepts it.
-- `CspViewCspTest`: `addEventData("event.key")` is a property path and is
-  not compiled since vaadin/flow#26916.
-- `SkeletonViewCspTest`: the view reaches no string JavaScript at all.
+- `DelegateOptionsTest` (root): reproduces the open bug vaadin/flow#27171
+  (see `docs/SHORTCUT-NOTES.md`).
+- `EcosystemCspIT` `enhancedTabs`, `fullCalendar`, `superfields`
+  (`addon-fallback/`): these third-party add-ons still need string
+  fallbacks that are not declared.
+- `SnippetImportIT` (all of it) and `ImportIT.x1_snippetsAccepted`
+  (`js-definition-reachability/`): `@JsDefinitionImport` on `JsSnippets`
+  needs vaadin/flow#27853, which is not in rc4. `SnippetImportView` fails
+  in its static initializer.
+- `ImportIT.missingImportingDefinition` (`uses-fix` profiles): needs
+  vaadin/flow#27078, which is not in rc4.
+- `ImportIT.bundleCarriesOnlyReachedImports`,
+  `ImportIT.modulesLoadOnFirstCallAndOnce` and
+  `ModuleCallsIT.f1_moduleOfAnotherView_loadedByTheCallOnceWithAWarning`
+  (module-invokers profiles): they expect the behaviour of vaadin/flow#27493,
+  which vaadin/flow#27821 changed on purpose (modules load with the view
+  chunks). See the 2026-12-09 section of
+  `js-definition-reachability/README.md`.
+
+A change to look at:
+
+- `ModuleCallsIT.m14_elementCallMadeBefore_runsAfterTheModuleCall`
+  (module-invokers profiles, production and development) fails. In one
+  round trip the test makes an element call, then `initLazy` through
+  `Page.executeModuleJs`, then another element call. Before, the module
+  call ran first (`init before:ready after:ready`), because element calls
+  were queued only when the response was written ("Finding 2" in
+  `js-definition-reachability/README.md`). In rc4 the calls run in the
+  order they were made: `before:missing init after:ready`. This matches
+  the Javadoc of `JsModuleInvokers` ("in the order of the calls"), so it is
+  most likely the intended fix. But code that makes an element call before
+  setting up a connector in the same round trip, and needed the setup to run
+  first, now sees no connector. The commit that changed it was not looked
+  for.
+
+Other results:
+
+- `MisplacedOptionalJs` in `pagecalls` is wrong on purpose: the production
+  build logs an `ERROR` for it (`@OptionalElement` on a `String` parameter;
+  it only applies to element parameters).
+- ComboBox and MultiSelectComboBox hidden from the start
+  (`ConnectorVisibilityIT` C1, M1): an element call that the application
+  makes in the constructor runs before the ComboBox connector exists
+  (`e1:undefined`). It is the same on 25.4.0-rc3, so it is not a change of
+  #27810. The tests check it, so that a change of this order is seen.
+- Negative controls (see `docs/PAGE-CALLS-NOTES.md`): with
+  flow-components 25.4.0-rc3 (without #10960) on Flow rc4, all of
+  `GridVisibilityIT` and `ConnectorVisibilityIT` fail, and `PageCallsIT`
+  O and P fail. With `negative-control/renderer-menu` (LitRenderer and
+  ContextMenu through page calls), LR1, LR2, LR4 and LR5 fail with "sent
+  while hidden".
 
 Not checked here: the login and logout cases of `executejs` (no automated
-test), and `addon-fallback/` (needs a build of PR #27128).
-
-### Add-on fallbacks
-
-`addon-fallback/` is a separate Maven project (an add-on module and an
-application module). It is not part of the root build, because it needs the
-open Flow PR #27128. Build it with a local Flow build of that PR:
-
-```
-./mvnw -f addon-fallback/pom.xml -Pit verify
-```
-
-See `addon-fallback/README.md`.
+test).

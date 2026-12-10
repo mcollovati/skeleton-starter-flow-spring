@@ -26,7 +26,7 @@ import com.microsoft.playwright.Response;
 
 /**
  * Checks {@link EventDataPathView} in a browser while the application runs
- * with {@code vaadin.csp=strict}. Run with {@code mvn -Pit verify}, which
+ * with {@code vaadin.contentSecurityPolicy=strict}. Run with {@code mvn -Pit verify}, which
  * starts the application in the pre-integration-test phase.
  * <p>
  * Every test opens the view in a new page. After each test, the page must
@@ -38,7 +38,7 @@ class EventDataPathIT {
             "http://localhost:8080");
 
     private static final String IAE = "IllegalArgumentException";
-    private static final String CSP = "CspViolationException";
+    private static final String CSP = "ContentSecurityPolicyViolationException";
 
     private static Playwright playwright;
     private static Browser browser;
@@ -198,7 +198,7 @@ class EventDataPathIT {
     }
 
     // E2: bundled since vaadin/flow#27000, so strict mode accepts it
-    // (before: CspViolationException)
+    // (before: ContentSecurityPolicyViolationException)
     @Test
     void domEventExpressionEventData_bundled_accepted() {
         assertOutcome("dom-event-expression", "OK");
