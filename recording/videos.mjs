@@ -316,7 +316,7 @@ async function v5() {
   await act(v, 'The auto-save field saves while you type, after two characters. It uses a snippet filter and an event data path.', async () => {
     await v.type('#notes', 'restock on Monday', 0); });
   await v.say('The gauge, the badge, the copy box and the auto-save field work under the strict mode. The browser console has no CSP messages.', 3.5);
-  await v.say('Test an add-on with the strict mode in a production build: development mode does not catch new Function in its files.', 4.5);
+  await v.say('In development mode the policy is report-only: new Function in the files of an add-on still runs, and the browser console reports it. A production build with the strict mode blocks it.', 5.5);
   await v.panel(false);
   await v.stop();
 }

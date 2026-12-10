@@ -121,7 +121,7 @@ The videos are not in the repository; the scripts that record them are in
 | 3a | Fix your own code: executeJs | 2:15 | The view failing before, steps 2-4 (also a typed `JavaScriptResult<String>`) and the result |
 | 3b | Fix your own code: templates, snippets, filters and charts | 2:35 | The view failing before, steps 5-8 and the result |
 | 4 | Add-ons that you can not change | 1:56 | A view that fails under `strict`, `@JsStringFallback`, vaadin-fullcalendar still failing, the limits |
-| 5 | Make your own add-on compatible | 2:55 | The dashboard failing before, step 10 and the result |
+| 5 | Make your own add-on compatible | 3:01 | The dashboard failing before, step 10, the result, and why to test add-ons in a production build |
 | 6 | Spring Security | 2:27 | The old configuration without a policy, steps 11 and 13 (the `warn` mode makes the policy report-only), the nonce, login under the policy |
 | 7 | External resources and going live | 2:01 | The report-only reports, step 12, the final production check |
 | 8 | Developer experience | 2:18 | A string call refused in development mode, the fix, hotswap of a `@JsExpression` without a restart |
