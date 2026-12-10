@@ -1,62 +1,72 @@
-# Manual Function/eval() overrides on Vaadin 25.4
+# Add-on frontend code under the strict CSP: Function/eval() overrides
 
-Checks whether the manual strict-CSP approach that the 25.3 documentation
-described still works on 25.4 (question in vaadin/docs#6882):
+Validates the workaround suggested in vaadin/docs#6882 (migration guide, Handle
+Add-Ons) for an add-on whose **frontend files** compile JavaScript from
+strings (`new Function()`, `eval()`): with
+`vaadin.contentSecurityPolicy=strict`, a script loaded with `@JsModule` on
+the main layout overrides the `Function` constructor and `eval()` with
+functions written in advance.
 
-- a nonce listener (`IndexHtmlRequestListener` that sends
-  `script-src 'nonce-...'` and puts the nonce on the scripts), and
-- a script that overrides the `Function` constructor and `eval()` with
-  functions collected in advance.
-
-Vaadin 25.4.0-rc4, production build.
+Vaadin 25.4.0-rc4, production build, Spring Boot.
 
 ## The app
 
-- `MainView` has three cases, each writes its result to a span:
-  1. `executeJs()` with a string, sent from the server.
-  2. An event data expression (`addEventData("event.button")`).
-  3. `addon.js`, standing for the frontend file of an add-on, which calls
-     `new Function('a', 'return a * 2')` and `eval('6 * 7')` itself. It is
-     called through a declared `JsModuleInvokers` interface (`AddonJs`),
-     which works in the `strict` mode.
-- `content-security-policy.js` is the override script of the 25.3 docs. It
-  installs the overrides only when the page has
-  `<meta name="repro-overrides">`, so one build covers all cases.
-- `ManualCspConfiguration` has the nonce listener of the 25.3 docs
-  (`repro.manual-nonce=true`) and adds the meta tag (`repro.overrides=true`).
+- `src/main/frontend/csp-overrides.js`: the script as the documentation
+  shows it. The only addition is the outer `if`, marked REPRODUCER ONLY,
+  which skips the script when `repro.no-overrides=true`, so one build gives
+  the baseline too.
+- `MainLayout` loads the script with `@JsModule("./csp-overrides.js")`.
+- `addon.js` stands for the frontend file of an add-on. `run()` calls
+  `new Function('value', 'return value.toFixed(2)')` and
+  `eval('(function (x) { return x * 2; })')`, and checks
+  `(() => {}) instanceof Function`.
+- The add-on code runs in four places:
+
+| Case | When the strings are compiled | Where the module is |
+|---|---|---|
+| eager | while the module loads | `EagerAddon`, a component in `MainLayout` (same chunk as the script) |
+| route | while the module loads | `RouteAddon`, a component in `MainView`, not in the layout |
+| call | when called | `AddonJs`, a declared `JsModuleInvokers` interface, from a button in `MainView` |
+| lazy | while the module loads | `LazyAddon`, only in `LazyView` (`/lazy`), which is in its own chunk. The layout navigates to it by path, so the build doesn't reach it from the layout |
+
+- `MainView` also has an `executeJs()` call with a string, sent from the
+  server.
 
 ## Steps
 
 ```
 mvn -Pproduction package
-java -Dvaadin.contentSecurityPolicy=<mode> [-Drepro.manual-nonce=true] [-Drepro.overrides=true] -jar target/spring-skeleton-1.0-SNAPSHOT.jar
+java -Dvaadin.contentSecurityPolicy=strict [-Drepro.no-overrides=true] -jar target/spring-skeleton-1.0-SNAPSHOT.jar
 ```
 
-Open http://localhost:8080, click the three items, and look at the results
-and the browser console.
+Open http://localhost:8080. The results of the eager, route and lazy cases are
+in the `data-addon-eager`, `data-addon-route` and `data-addon-lazy`
+attributes of `<html>`. Click "add-on frontend code" for the call case,
+"executeJs string" for the server string, and "Lazy view" for the lazy case.
+Also open http://localhost:8080/lazy directly.
 
 ## Results
 
-| Case | Mode | Nonce listener | Overrides | executeJs string | Event data | Add-on `new Function` / `eval` |
-|---|---|---|---|---|---|---|
-| A0 | off | no | no | works | works | works (no policy) |
-| A1 | off | yes | yes | works | works | works |
-| A2 | off | yes | no | blocked by the browser | works | blocked (`EvalError`) |
-| B0 | strict | - | no | server throws `ContentSecurityPolicyViolationException` | works | blocked (`EvalError`) |
-| B1 | strict | - | yes | server throws `ContentSecurityPolicyViolationException` | works | works |
+Checked in headless Chrome. In every case the response had Vaadin's enforced
+`Content-Security-Policy` header.
 
-- **A1:** the full manual approach still works in the `off` mode. As before,
-  each string the server sends needs an entry: the override logs the missing
-  `functions.set(...)` line in the console, and the `executeJs` entry in
-  `content-security-policy.js` was collected that way. The only console
-  error left is the PWA service worker, which the minimal
-  `script-src 'nonce-...'` policy of the old example blocks; that was the
-  same before 25.4.
-- **B1:** in the `strict` mode, the override script alone makes the add-on's
-  frontend code work under Vaadin's enforced policy, with no console errors.
-  It loads from the bundle, so it gets the nonce like the rest of the
-  application.
-- **B0/B1:** strings sent through a Vaadin API throw on the server in the
-  `strict` mode before anything reaches the browser, so the overrides can't
-  help with them.
-- The event data expression worked in every case, without an entry.
+| Case | With the script | Without the script (`repro.no-overrides=true`) |
+|---|---|---|
+| eager | `Function=3.14; eval=42; instanceof=true` | `Function` and `eval` blocked (`EvalError`) |
+| route | `Function=3.14; eval=42; instanceof=true` | blocked |
+| call | `Function=3.14; eval=42; instanceof=true` | blocked |
+| lazy, after navigation (not run before it) | `Function=3.14; eval=42; instanceof=true` | blocked |
+| lazy, `/lazy` opened directly | `Function=3.14; eval=42; instanceof=true` | blocked |
+| `executeJs()` string from the server | server throws `ContentSecurityPolicyViolationException` | same |
+
+- With the script, the browser console has no errors and no warnings from
+  the app.
+- Without the line `window.Function.prototype = originalFunction.prototype;`,
+  the add-on still compiles, but `(() => {}) instanceof Function` is `false`.
+  The line is needed.
+- A string sent through a Vaadin API throws on the server in the `strict`
+  mode, before the browser gets it, so the script doesn't help there.
+- In the generated `generated-flow-imports.js` and the route chunks, the
+  layout's `@JsModule` is imported before the modules of the components in
+  the layout and in the route. The eager and route cases depend on this
+  order.
