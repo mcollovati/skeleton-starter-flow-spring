@@ -24,7 +24,7 @@ Contents:
 | Part | Tests | Result |
 |---|---|---|
 | Root application, Playwright ITs (strict) | 168 | 168 pass |
-| Root application, unit and browserless tests | 14 | 13 pass, 1 known bug |
+| Root application, unit and browserless tests | 14 | 13 pass, 1 known bug ([vaadin/flow#27171](https://github.com/vaadin/flow/issues/27171)) |
 | Hidden elements and call order (part of the 168) | 66 | 66 pass |
 | `addon-fallback/` (ACME add-on + real ecosystem add-ons) | 37 | 34 pass, 3 third-party add-ons |
 | `js-definition-reachability/`, 9 production profile sets | 111 each | expected failures only (see 6) |
@@ -221,7 +221,7 @@ against a future change to page calls.
 |---|---|---|---|
 | JS snippets, triggers, declared JS errors, `executeJs` declarations | `snippets`, `triggers`, `errors`, `executejs` | #26830, #26889, #27025, #26699 | pass |
 | Event data, event data paths, bundled event data, DOM event filters | `eventdata`, `eventdatapath`, `bundledeventdata`, `domfilters` (F1–F19) | #25658, #26999, #27001, #27000, #27023 | pass |
-| Shortcuts | `shortcuts` | #26953 | pass, except #27171 |
+| Shortcuts | `shortcuts` | #26953 | pass, except [#27171](https://github.com/vaadin/flow/issues/27171) |
 | Grid and Charts under strict CSP | `components` | | pass |
 | Browserless CSP checks | `browserless` | | pass |
 | Add-on string fallbacks and the optimized bundle | `addon-fallback/` | #26153, #27128, #27077, #27078 | ACME cases pass; 3 ecosystem add-ons fail |
@@ -234,7 +234,7 @@ against a future change to page calls.
 
 | Test | Why |
 |---|---|
-| `DelegateOptionsTest.browserDefaultAllowedLater_delegateFollows` | open bug vaadin/flow#27171 |
+| `DelegateOptionsTest.browserDefaultAllowedLater_delegateFollows` | open bug [vaadin/flow#27171](https://github.com/vaadin/flow/issues/27171): changing `setBrowserDefaultAllowed` on an active shortcut does not update the keydown delegate |
 | `EcosystemCspIT` `enhancedTabs`, `fullCalendar`, `superfields` | these third-party add-ons do not declare their string fallbacks yet |
 | `SnippetImportIT` (all), `ImportIT.x1_snippetsAccepted` | `@JsDefinitionImport` on `JsSnippets` needs vaadin/flow#27853 (open) |
 | `ImportIT.missingImportingDefinition` (`uses-fix` profiles) | needs vaadin/flow#27078 (not in rc4) |
