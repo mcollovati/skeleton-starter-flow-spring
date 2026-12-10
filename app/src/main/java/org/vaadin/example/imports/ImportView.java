@@ -94,10 +94,13 @@ public class ImportView extends Div {
                 });
 
         add(new H3("Refused in Java"));
-        row("x1", "JsSnippets interface with an import",
-                (box, result) -> JsSnippets
-                        .of(AppImports.ImportSnippetsJs.class)
-                        .formatted("x"));
+        // Refused until vaadin/flow#27853, which accepts it
+        row("x1", "JsSnippets interface with an import (accepted by #27853)",
+                (box, result) -> {
+                    JsSnippets.of(AppImports.ImportSnippetsJs.class)
+                            .formatted("x");
+                    result.setText("accepted");
+                });
         row("x2", "import that names nothing", (box, result) -> box
                 .getElement().executeJs(AppImports.NoNamesJs.class).one());
         row("x3", "reserved word as a name (default)",

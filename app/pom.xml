@@ -299,6 +299,14 @@
                 <extra.cases>missing-module</extra.cases>
             </properties>
         </profile>
+        <!-- A reached snippet that imports a file that does not exist
+             (vaadin/flow#27853): SnippetMissingFileView. The build stops -->
+        <profile>
+            <id>snippet-missing-file</id>
+            <properties>
+                <extra.cases>snippet-missing-file</extra.cases>
+            </properties>
+        </profile>
         <!-- ImportOnClass, a class with @JsDefinitionImport that nothing uses
              (vaadin/flow#27568): a production build passes, development
              mode stops -->

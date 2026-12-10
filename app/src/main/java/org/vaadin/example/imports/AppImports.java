@@ -93,7 +93,10 @@ public final class AppImports {
 
     // Refused in Java (and left out of the bundle by the build)
 
-    /** X1: a snippet function is not async, so it can not wait for a module. */
+    /**
+     * X1: refused while a snippet function could not wait for a module.
+     * Accepted since vaadin/flow#27853, see SnippetImportView.
+     */
     @JsDefinition
     @JsDefinitionImport(from = "./app-format.js", defaultExport = "format")
     public interface ImportSnippetsJs extends JsSnippets {

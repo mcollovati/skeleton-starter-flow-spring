@@ -4,6 +4,8 @@ import org.vaadin.example.imports.ImportView;
 import org.vaadin.example.imports.MissingImportView;
 import org.vaadin.example.shorthand.MissingShorthandView;
 import org.vaadin.example.shorthand.ShorthandView;
+import org.vaadin.example.snippetimports.SnippetImportView;
+import org.vaadin.example.snippetimports.SnippetMissingModuleView;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasElement;
@@ -44,6 +46,11 @@ public class MainLayout extends Div implements RouterLayout {
         menu.add(link("Imports, calls and refusals", ImportView.class));
         menu.add(link("Importing definition used only by reflection",
                 MissingImportView.class));
+        menu.add(group("Imports in snippets (#27853)"));
+        menu.add(link("Snippet imports, calls and refusals",
+                SnippetImportView.class));
+        menu.add(link("Snippets whose module another route loads",
+                SnippetMissingModuleView.class));
         // Only with the module-invokers profile. Looked up by path, so this
         // class compiles without the profile
         RouteConfiguration routes = RouteConfiguration.forApplicationScope();

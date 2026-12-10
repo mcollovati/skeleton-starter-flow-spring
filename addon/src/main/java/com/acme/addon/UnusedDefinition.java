@@ -5,10 +5,12 @@ import com.vaadin.flow.component.DomEvent;
 import com.vaadin.flow.component.EventData;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.page.PendingJavaScriptResult;
+import com.vaadin.flow.dom.JsFunction;
 import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsDefinitionImport;
 import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsInvokers;
+import com.vaadin.flow.js.JsSnippets;
 
 /**
  * Not used by the application (vaadin/flow#27077). With {@code optimizeBundle}
@@ -43,6 +45,18 @@ public class UnusedDefinition extends Div {
     public interface UnusedImportJs extends JsInvokers {
         @JsExpression("return marker")
         PendingJavaScriptResult unusedImportMarker();
+    }
+
+    /**
+     * A snippet that imports a module of the add-on (vaadin/flow#27853), in a
+     * definition that no route reaches: neither its function nor
+     * {@code acme-unused-snippet-import.js} may be in the bundle.
+     */
+    @JsDefinition
+    @JsDefinitionImport(from = "./acme-unused-snippet-import.js", exports = "unusedSnippetMarker")
+    public interface UnusedSnippetImportJs extends JsSnippets {
+        @JsExpression("return unusedSnippetMarker();")
+        JsFunction unusedSnippet();
     }
 
     @DomEvent(value = "keydown", filter = "event.key === 'AcmeUnusedKey'")

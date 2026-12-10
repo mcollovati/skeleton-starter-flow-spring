@@ -1,4 +1,4 @@
-# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568, #27821, #27814)
+# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568, #27821, #27814, #27853)
 
 This branch is `repro/addon-csp-fallback-layer1` plus two add-on classes
 (`com.acme.addon.UnusedDefinition`, `com.acme.addon.ReflectedJs`), a view and
@@ -242,7 +242,7 @@ application definitions are in `AppImports`, and the application module is
 | I11 | `arguments` holds the imported values, as the Javadoc says | `3` (`format`, `upper`, `labels`) |
 | I12 | `exports = "notExported"`, which the module does not have | fails in the browser, the error handler gets it |
 | I13 | order of calls: `reset()`, `ConnectorJs.init()` (imports `init` from `app-connector.js`) and `record("after-init")` in one response; see [Review findings](#review-findings-on-vaadinflow27457-2026-11-27) | `data-order` is `init after-init:ready`. Fails on purpose |
-| X1 | `JsSnippets` interface with an import | refused in Java |
+| X1 | `JsSnippets` interface with an import | refused in Java; accepted since vaadin/flow#27853, see [Imports in snippets](#imports-in-snippets-jssnippets-with-jsdefinitionimport-vaadinflow27853) |
 | X2 | import that names nothing | refused in Java |
 | X3 | `defaultExport = "default"` (reserved word) | refused in Java |
 | X4 | `namespace = "$0"` (argument name) | refused in Java |
@@ -1084,6 +1084,139 @@ client change and gives imports the rules of `@JsModule`.
 Not covered: #27814 with a module that fails to load (held message, error
 through the result of the call, no new load until a reload), and a component
 with a `@JsModule` and `@Uses` on another route (checked in the code only).
+
+## Imports in snippets (`JsSnippets` with `@JsDefinitionImport`, vaadin/flow#27853)
+
+Until #27853, `@JsDefinitionImport` was refused on a `JsSnippets` interface
+(row X1 above). The reason (vaadin/flow#27457): the generated function loaded
+a module with an `async` `import()`. A snippet function must give its value
+at once, so it could not wait for the module. Since #27821, every module of
+`@JsDefinitionImport` is in the chunks of the views that reach the
+definition, and a function takes it from a registry without waiting. #27853
+uses this registry for snippets too. The snippet takes its modules when the
+browser gets the snippet, not when its function is called.
+
+Add-on: `SnippetImportJs` imports from the same jar modules as `ImportBoxJs`
+(`acme-format.js` as `format` and `upper`, `acme-label.js` as the namespace
+`labels`). `UnusedDefinition.UnusedSnippetImportJs` imports
+`acme-unused-snippet-import.js`. No route reaches it.
+
+`SnippetImportView` (`/snippet-imports`), package
+`org.vaadin.example.snippetimports`. A `StatusJs` call (no imports) gets the
+snippet as a `JsFunction` and calls it:
+
+| Row | Case | Expected |
+| --- | --- | --- |
+| N1 | `JsFunction`: default and named export, a capture `$0` and a parameter | `[ONE TWO]` |
+| N2 | `JsFunction`: namespace, default export through it | `label: two label-1 label-default` |
+| N3 | `DomEventData` that uses an import (click the box) | the server gets `[click:x]` |
+| N4 | `DomEventFilter` that uses an import | a click with `data-mode="off"` is not sent, with `on` it is |
+| N5 | the function keeps `this` and `arguments` of its caller (`$0.call(this, 'five', 'extra')`) | `n5-box 2 [five]` |
+| N6 | a local `const upper` in the snippet, which has an import `upper` | `local:[six]` (valid: the snippet is the body of an inner function) |
+| N7 | `AppSnippetJs` (application) extends `SnippetImportJs` and imports another `format` from `app-format.js` | inherited method `[SEVEN X]`, own method `{seven}` |
+| N8 | npm package (`lit`, `html` and `render`) | `<i class="lit">eight</i>` is rendered |
+| N9 | an invoker and a snippet import `app-counter.js` | the snippet sees `count 2` after two `increment()` calls: one module instance, loaded once |
+| N10 | `exports = "notExported"`, which the module does not have | the call fails in the browser: `TypeError: t is not a function` (a minified name, as for I12) |
+| N11 | snippet used when the view is attached, opened directly and through the router | `ATTACH NOW!` |
+| Y1 | `@JsFunctionParameterNames("shout")` and an import `shout` | refused in Java |
+| Y2 | `DomEventData` (parameters `event`, `element`) with an import `element` | refused in Java |
+| Y3 | import that names nothing | refused in Java |
+| Y4 | import on a sub-interface that declares no method | refused in Java |
+
+`SnippetMissingModuleView` (`/snippet-missing-module`) uses the snippets of
+`OtherRouteSnippetJs` by reflection (`Class.forName`). Only
+`SnippetOtherView` (`/snippet-other`) reaches that interface, so its module
+`app-snippet-other.js` is only in the chunk of `/snippet-other`. This is the
+`MissingImportView` case of #27821, for snippets:
+
+| Row | Case | Expected when opened directly | After `/snippet-other` through the router |
+| --- | --- | --- | --- |
+| M1 | `JsFunction` given to a call | the call fails: `Frontend/app-snippet-other.js is not loaded, since no view shown so far loaded it. ...` | `mark:one` |
+| M2 | `DomEventData` | the event is sent with `null` | `mark:click` |
+| M3 | `DomEventFilter` | the event is not sent | the event is sent |
+
+`SnippetImportIT` checks each row, that the modules load with the view and
+once, that no CSP violation is logged, and what the bundle has. Production,
+strict CSP:
+
+```
+rm -rf app/src/main/bundles
+mvn install -DskipTests -pl addon
+mvn clean -Pit verify -pl app
+```
+
+Development mode (dev bundle):
+
+```
+rm -rf app/src/main/bundles
+mvn clean spring-boot:run -pl app
+mvn -Pit failsafe:integration-test -pl app -Dit.test=SnippetImportIT -Dit.devMode=true
+```
+
+The `snippet-missing-file` profile adds `SnippetMissingFileView`. It reaches
+a snippet that imports `./app-snippet-does-not-exist.js`:
+
+```
+rm -rf app/src/main/bundles
+mvn clean -Psnippet-missing-file package -DskipTests -pl app
+```
+
+### Results (2026-12-10, vaadin/flow#27853 aae6b2a35e on main 2d4f946fb5)
+
+- Production, `-Pit`: 79 tests, 2 fail, 3 skipped. `SnippetImportIT` 21 of
+  21 (1 skipped: development mode only). The 2 failures are
+  `ImportIT.bundleCarriesOnlyReachedImports` and
+  `modulesLoadOnFirstCallAndOnce`. They expect the `import()` of #27457 and
+  fail on purpose since #27821. The other ITs pass. X1 is now accepted, and
+  `ImportIT.x1` expects that.
+- The bundle has `app-snippet-other.js`. It does not have
+  `UnusedSnippetImportJs` or `acme-unused-snippet-import.js`.
+- Y1-Y4 messages:
+  - Y1: `... ParameterHidesImportJs has echo called with shout, which
+    @JsDefinitionImport also declares. The parameter would hide the import,
+    so give one of them another name, or import the module as a namespace`
+  - Y2: the same message for `shouted called with element`
+  - Y3: `... NoNamesSnippetJs has @JsDefinitionImport(from =
+    "./app-format.js") with no names to import. ...`
+  - Y4: `... ImportOnEmptySnippetJs is annotated with @JsDefinitionImport
+    but declares no method of its own. ...`
+- `-Psnippet-missing-file`: the build stops before Vite: `Can not find the
+  module that this JavaScript definition imports: -
+  org.vaadin.example.snippetmissingfile.SnippetMissingFileView$MissingFileSnippetJs
+  (method call): the module './app-snippet-does-not-exist.js' that it
+  imports with @JsDefinitionImport can not be found, ...`
+- Development mode (dev bundle): `SnippetImportIT` 19 of 19, 3 skipped
+  (production only). Every module is registered at startup, so M1-M3 work
+  at once, before `/snippet-other` is shown.
+
+#### Findings
+
+1. **In production mode, a module that is not loaded leaves no trace for
+   event data and filters.** The client logs the error with its `Console`,
+   which writes nothing in production mode unless
+   `localStorage['vaadin.browserLog']` is `'true'`. M1 still reports the
+   error through the error handler of the call. M2 sends `null`, and M3
+   drops the event, with nothing in the browser console and nothing on the
+   server. A missing module is not reported to the server, so the #27078
+   check does not see it: the function is in the bundle. With
+   `vaadin.browserLog` the console has the message once per decode or event
+   (`m_moduleOfAnotherRouteWithBrowserLog`). For a filter, this means an
+   event is lost without any message. (Not checked: whether a `JsInvokers`
+   call without an error handler is just as silent on #27821.)
+2. **The error names the module, not the snippet.** The message is the one
+   for calls (`Frontend/app-snippet-other.js is not loaded, since no view
+   shown so far loaded it. ...`). It does not say which interface or method
+   needed the module.
+3. **The rule is the rule of #27821.** A snippet that the build sees only on
+   another route works only after the router has shown that route (M1-M3).
+   In development mode every module is registered at startup, so the same
+   code works there and fails in production. This is the same as for calls
+   and `@JsModule`, which was accepted for #27821.
+
+Not covered: hotswap and the dev loop (for calls, #27821 needs a restart
+when a definition gets a new module; see the README of
+`repro/js-definition-hierarchy-hotswap`), native image, and embedded web
+components.
 
 ## Notes
 

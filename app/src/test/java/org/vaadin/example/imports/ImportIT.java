@@ -262,10 +262,10 @@ class ImportIT {
     }
 
     @Test
-    void x1_snippetsRefused() {
-        assertRefused("x1", ".*ImportSnippetsJs is annotated with"
-                + " @JsDefinitionImport, which only applies to an interface"
-                + " that extends JsInvokers.*");
+    void x1_snippetsAccepted() {
+        // Refused before vaadin/flow#27853
+        run("x1");
+        assertThat(result("x1")).hasText("accepted");
     }
 
     @Test
