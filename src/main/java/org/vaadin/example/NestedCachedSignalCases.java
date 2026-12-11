@@ -175,7 +175,12 @@ public final class NestedCachedSignalCases {
                 new SignalCase("listener-after-no-usage-branch", Group.REVIEW,
                         "Effect after the cached signal used a branch that reads no signal (stuck listener, exists on main)",
                         "after the cached signal reads signals again, the effect follows source.set(3)",
-                        NestedCachedSignalCases::listenerAfterNoUsageBranch));
+                        NestedCachedSignalCases::listenerAfterNoUsageBranch),
+                new SignalCase("no-usage-source-back-to-old-value",
+                        Group.REVIEW,
+                        "Shared source goes back to its old value after a branch that reads no signal (caalador, PR comment on the withoutUsage state)",
+                        "the effect runs [1, missing signal usage, 1] and cached.peek() returns 1 after source.set(1)",
+                        NestedCachedSignalCases::noUsageSourceBackToOldValue));
     }
 
     // ------------------------------------------------------------------
@@ -743,6 +748,48 @@ public final class NestedCachedSignalCases {
                         + ")");
         return "effect runs " + seen + "; attach while no signal is read: "
                 + duringNoUsage;
+    }
+
+    private static String noUsageSourceBackToOldValue(HasComponents host) {
+        ValueSignal<Boolean> enabled = new ValueSignal<>(true);
+        SharedValueSignal<Integer> source = new SharedValueSignal<>(1);
+        Signal<Integer> cached = Signal
+                .cached(() -> enabled.peek() ? source.get() : 0);
+
+        List<Object> seen = new ArrayList<>();
+        Span label = new Span();
+        Signal.effect(label, () -> {
+            try {
+                seen.add(cached.get());
+            } catch (MissingSignalUsageException e) {
+                seen.add("missing signal usage");
+            }
+        });
+        host.add(label);
+
+        // The next computation takes the branch that reads no signal
+        enabled.set(false);
+        source.set(2);
+
+        // The source gets back the value of the last successful computation
+        enabled.set(true);
+        source.set(1);
+
+        // Check the effect before reading, because a read computes again
+        // and would run the effect also when it does not listen
+        List<Object> effectRuns = List.copyOf(seen);
+        String peek;
+        try {
+            peek = String.valueOf(cached.peek());
+        } catch (MissingSignalUsageException e) {
+            peek = "missing signal usage";
+        }
+        check(effectRuns.equals(List.of(1, "missing signal usage", 1)),
+                "effect runs: expected [1, missing signal usage, 1], got "
+                        + effectRuns + " (cached.peek() then: " + peek
+                        + ")");
+        same("1", peek, "cached.peek() after source.set(1)");
+        return "effect runs " + effectRuns + ", cached.peek() = " + peek;
     }
 
     // ------------------------------------------------------------------

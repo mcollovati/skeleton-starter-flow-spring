@@ -22,9 +22,9 @@ with no npm or extra tools.
 
 ## What is in the project
 
-- `NestedCachedSignalCases`: 23 cases. Each case makes its own signals and
+- `NestedCachedSignalCases`: 24 cases. Each case makes its own signals and
   fails with a message that says what was expected and what was seen. 18
-  cases check the fix; 5 cases check problems raised in review comments on
+  cases check the fix; 6 cases check problems raised in review comments on
   the PR (see the last table).
 - `MainView` (route `/`):
   - "Issue example": the code above with buttons. Press "Read outer.peek()",
@@ -41,7 +41,7 @@ with no npm or extra tools.
 Without the fix (the published 25.5-SNAPSHOT, built from `main`):
 
 ```
-./mvnw -U test               # browserless tests, 18 of 25 fail
+./mvnw -U test               # browserless tests, 19 of 26 fail
 ./mvnw spring-boot:run       # open http://localhost:8080
 ```
 
@@ -66,15 +66,16 @@ To go back to the published snapshot, run `./mvnw -U test` again.
 
 ## Cases and results
 
-Results from 2026-12-11, with `flow-server` from three builds:
+Results from 2026-12-11, with `flow-server` from four builds:
 
 | Build | Tests that fail | Cases that fail |
 |---|---|---|
-| Before the fix: the published 25.5-SNAPSHOT of that day | 18 of 25 | 16 of 23 |
-| First version of the PR, `f85741e3ba` | 5 of 25 | 4 of 23, all from review comments |
-| PR with the review fixes, `3ded6e3c45` | 0 of 25 | 0 of 23 |
+| Before the fix: the published 25.5-SNAPSHOT of that day | 19 of 26 | 17 of 24 |
+| First version of the PR, `f85741e3ba` | 6 of 26 | 5 of 24, all from review comments |
+| PR with the first review fixes, `3ded6e3c45` | 2 of 26 | 1 of 24, `no-usage-source-back-to-old-value` |
+| PR with the fix for the shared source, `09e7801e73` | 0 of 26 | 0 of 24 |
 
-In the first five tables every case passes with both versions of the PR, so
+In the first five tables every case passes with all versions of the PR, so
 they show only the result before the fix.
 
 ### Old values (the bug of #26131)
@@ -130,15 +131,18 @@ fix must keep.
 ### Review comments on PR #26523
 
 These cases come from review threads that were open on 2026-12-11. Each case
-expects the behavior that the comment asks for. Commit `3ded6e3c45` fixes them.
+expects the behavior that the comment asks for. Commit `3ded6e3c45` fixes the
+first five. The last one comes from a later comment, and commit `09e7801e73`
+fixes it.
 
-| Case | Review comment | Expected | Before the fix | `f85741e3ba` | `3ded6e3c45` |
-|---|---|---|---|---|---|
-| `stored-missing-usage-reader` | caalador, `AbstractSharedSignal.java:206`: no usage is registered for a cached signal that stored a `MissingSignalUsageException` after reading other signals | An effect that catches the exception runs again when `outer` recovers: `[missing signal usage, 42]` | FAIL: `[missing signal usage]` | FAIL: `[missing signal usage]` | PASS |
-| `refresh-error-reaches-catch` | caalador, `CachedSignal.java:354`: an exception while refreshing a dependency skips the `try`/`catch` of the computation | `outer.peek()` returns the fallback -1, like `Signal.computed` with the same code, then 2 after the inner recovers | FAIL: old value 1 | FAIL: `MissingSignalUsageException` | PASS |
-| `shared-conversion-error-recovers` | caalador, `AbstractSharedSignal.java:196`: the change applies to all shared signals, not only cached ones | An effect over a `SharedValueSignal` whose conversion fails runs again after `asInt.set(5)`: `[error, 5]` | FAIL: `[error]` | PASS | PASS |
-| `denied-read-keeps-stored-exception` | review bot, `AbstractSharedSignal.java:210`: `addSuppressed` changes the exception stored in the cache | Three reads that are denied usage registration (internal `UsageTracker` API) have no suppressed exceptions (`[0, 0, 0]`); a plain `peek()` after them has none either | PASS: `[0, 0, 0]` | FAIL: `[1, 2, 3]`, the stored exception grows | PASS |
-| `listener-after-no-usage-branch` | review bot thread on the dead effect: the dependent count of a cached signal stays too high when `revalidateAndListen()` throws (exists on main) | Effect over `cached(() -> enabled.peek() ? source.get() : 0)`, detached; `enabled.set(false)`, `source.set(2)`, attach again; then `enabled.set(true)`, `source.set(3)`: the last effect run reads 3 | FAIL: runs `[1]`, the attach throws `MissingSignalUsageException` | FAIL: same as before | PASS |
+| Case | Review comment | Expected | Before the fix | `f85741e3ba` | `3ded6e3c45` | `09e7801e73` |
+|---|---|---|---|---|---|---|
+| `stored-missing-usage-reader` | caalador, `AbstractSharedSignal.java:206`: no usage is registered for a cached signal that stored a `MissingSignalUsageException` after reading other signals | An effect that catches the exception runs again when `outer` recovers: `[missing signal usage, 42]` | FAIL: `[missing signal usage]` | FAIL: `[missing signal usage]` | PASS | PASS |
+| `refresh-error-reaches-catch` | caalador, `CachedSignal.java:354`: an exception while refreshing a dependency skips the `try`/`catch` of the computation | `outer.peek()` returns the fallback -1, like `Signal.computed` with the same code, then 2 after the inner recovers | FAIL: old value 1 | FAIL: `MissingSignalUsageException` | PASS | PASS |
+| `shared-conversion-error-recovers` | caalador, `AbstractSharedSignal.java:196`: the change applies to all shared signals, not only cached ones | An effect over a `SharedValueSignal` whose conversion fails runs again after `asInt.set(5)`: `[error, 5]` | FAIL: `[error]` | PASS | PASS | PASS |
+| `denied-read-keeps-stored-exception` | review bot, `AbstractSharedSignal.java:210`: `addSuppressed` changes the exception stored in the cache | Three reads that are denied usage registration (internal `UsageTracker` API) have no suppressed exceptions (`[0, 0, 0]`); a plain `peek()` after them has none either | PASS: `[0, 0, 0]` | FAIL: `[1, 2, 3]`, the stored exception grows | PASS | PASS |
+| `listener-after-no-usage-branch` | review bot thread on the dead effect: the dependent count of a cached signal stays too high when `revalidateAndListen()` throws (exists on main) | Effect over `cached(() -> enabled.peek() ? source.get() : 0)`, detached; `enabled.set(false)`, `source.set(2)`, attach again; then `enabled.set(true)`, `source.set(3)`: the last effect run reads 3 | FAIL: runs `[1]`, the attach throws `MissingSignalUsageException` | FAIL: same as before | PASS | PASS |
+| `no-usage-source-back-to-old-value` | caalador, PR comment on the state stored when the computation reads no signal: a shared signal usage compares with the value it captured, so a source that goes back to that value reports no change | Effect over `cached(() -> enabled.peek() ? source.get() : 0)` with a `SharedValueSignal` source: `enabled.set(false)`, `source.set(2)`, then `enabled.set(true)`, `source.set(1)`: the effect runs `[1, missing signal usage, 1]` and `cached.peek()` returns 1 | FAIL: `source.set(2)` throws `MissingSignalUsageException` (the stuck listener of `listener-after-no-usage-branch`) | FAIL: same as before | FAIL: runs `[1, missing signal usage]`, `cached.peek()` throws `MissingSignalUsageException` | PASS |
 
 What `3ded6e3c45` changes:
 
@@ -151,6 +155,15 @@ What `3ded6e3c45` changes:
 - If starting to listen throws, the listener count goes down again.
 - When registering the usage of a failed read is denied, the original exception
   is thrown with nothing attached, so the stored exception does not change.
+
+What `09e7801e73` adds:
+
+- While the stored state comes from a computation that read no signal, every
+  read computes again, without asking the previous dependencies if they
+  changed.
+- A listener on that state waits for the next write to the previous
+  dependencies, also a write that brings back the old value.
+  `UsageTracker.Usage` has a new default method `onNextWrite()` for this.
 
 Notes:
 
