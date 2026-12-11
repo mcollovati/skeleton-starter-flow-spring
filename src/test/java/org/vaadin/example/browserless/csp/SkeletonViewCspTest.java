@@ -24,8 +24,8 @@ class SkeletonViewCspTest extends SpringBrowserlessTest {
     @Test
     void skeletonViewHasNoViolations() {
         navigate(SkeletonView.class);
-        test($(Button.class).single()).click();
-        Assertions.assertEquals(1, $(Paragraph.class).all().size());
+        test(find(Button.class).single()).click();
+        Assertions.assertEquals(1, find(Paragraph.class).all().size());
 
         Assertions.assertEquals(List.of(), csp.currentViolations());
     }

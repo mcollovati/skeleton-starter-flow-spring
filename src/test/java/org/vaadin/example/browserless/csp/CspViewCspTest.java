@@ -37,7 +37,7 @@ class CspViewCspTest extends SpringBrowserlessTest {
     @Test
     void clickingReportsTheListenerCode() {
         navigate(CspView.class);
-        test($(Button.class).id("log")).click();
+        test(find(Button.class).id("log")).click();
 
         // Code in a listener is found only if a test runs it
         Assertions.assertTrue(appCallSites().stream()
