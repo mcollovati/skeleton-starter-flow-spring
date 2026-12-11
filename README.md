@@ -123,7 +123,11 @@ Each folder has its own README with its commands. `scripts/run-all.sh` runs
 the root and every folder, with every Maven profile and Spring profile
 that the READMEs describe, and writes a summary.
 
-## Results on 2026-12-10 (25.4.0-rc4)
+## Results on 2026-12-11 (25.4.0-rc4)
+
+Run again with `scripts/run-all.sh` on 2026-12-11, after the README fixes and
+the change from `$()` to `find()` in the browserless tests. The results are
+the same as on 2026-12-10, except that M14 now passes in production too.
 
 A detailed summary, with every case and the negative controls, is in
 [`docs/RC4-TEST-SUMMARY.md`](docs/RC4-TEST-SUMMARY.md).
@@ -133,7 +137,7 @@ A detailed summary, with every case and the negative controls, is in
 | Root, unit and browserless tests | 13 of 14 pass |
 | Root, Playwright ITs (production, strict) | 168 of 168 pass |
 | `addon-fallback/` | 34 of 37 pass |
-| `js-definition-reachability/`, 9 profile sets in production | 111 tests each (before M15 was added); only the expected failures below, and M14 (see below) |
+| `js-definition-reachability/`, 9 profile sets in production | 112 tests each (with M14 updated and M15); only the expected failures below |
 | `js-definition-reachability/`, development mode | `ModuleCallsIT` 25 of 25 (4 skipped, with M14 updated and M15); `SnippetImportIT` only the expected failures |
 | `js-definition-reachability/scripts/27568-cases.sh` | 17 of 17 |
 | `spring-security-nonce/`, production, 19 cases × `CspCaseIT` | 209 of 209 |
