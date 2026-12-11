@@ -4,6 +4,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -11,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -28,6 +30,7 @@ import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
 
 /**
@@ -56,6 +59,11 @@ class SnippetImportIT {
 
     private static Playwright playwright;
     private static Browser browser;
+    // Route -> why it does not load. Filled once in @BeforeAll, so that a
+    // view that can not be shown (on rc4 the views fail in their static
+    // initializer, they need vaadin/flow#27853) fails each test at once,
+    // instead of waiting 30 s for an element in every test
+    private static final Map<String, String> BROKEN_ROUTES = new HashMap<>();
 
     private BrowserContext context;
     private Page page;
@@ -69,6 +77,40 @@ class SnippetImportIT {
         browser = playwright.chromium()
                 .launch(new BrowserType.LaunchOptions().setChannel("chrome"));
         PlaywrightAssertions.setDefaultAssertionTimeout(5000);
+        checkRouteLoads("/snippet-imports", "#n1-run");
+        checkRouteLoads("/snippet-missing-module", "#m1-run");
+    }
+
+    private static void checkRouteLoads(String route, String selector) {
+        try (BrowserContext probe = browser.newContext()) {
+            Page page = probe.newPage();
+            page.navigate(BASE_URL + route);
+            Locator ready = page.locator(selector);
+            // Stop at the error page that Vaadin shows for an exception
+            Locator error = page.getByText(
+                    "There was an exception while trying to navigate");
+            try {
+                ready.or(error).first().waitFor(
+                        new Locator.WaitForOptions().setTimeout(20000));
+            } catch (PlaywrightException e) {
+                // neither shown: reported below
+            }
+            if (!ready.isVisible()) {
+                String text = page.locator("body").innerText().strip()
+                        .replaceAll("\\s+", " ");
+                BROKEN_ROUTES.put(route, route + " does not show " + selector
+                        + " (needs vaadin/flow#27853?). The page shows: "
+                        + text.substring(0, Math.min(300, text.length())));
+                System.out.println(BROKEN_ROUTES.get(route));
+            }
+        }
+    }
+
+    private static void assertRouteLoads(String route) {
+        String broken = BROKEN_ROUTES.get(route);
+        if (broken != null) {
+            fail(broken);
+        }
     }
 
     @AfterAll
@@ -100,6 +142,7 @@ class SnippetImportIT {
     }
 
     private void open() {
+        assertRouteLoads("/snippet-imports");
         page.navigate(BASE_URL + "/snippet-imports");
         page.locator("#n1-run").waitFor();
     }
@@ -217,6 +260,7 @@ class SnippetImportIT {
     void n11_attachedAfterRouterNavigation() {
         page.navigate(BASE_URL + "/imports");
         page.locator("#i1-run").waitFor();
+        assertRouteLoads("/snippet-imports");
         page.locator("a[href='snippet-imports']").click();
         assertThat(box("n11")).hasText("ATTACH NOW!");
         assertNoConsoleErrors();
@@ -288,6 +332,7 @@ class SnippetImportIT {
 
     private void checkModuleOfAnotherRoute(boolean browserLog) {
         assumeFalse(DEV_MODE, "development mode registers every module");
+        assertRouteLoads("/snippet-missing-module");
         page.navigate(BASE_URL + "/snippet-missing-module");
         page.locator("#m1-run").waitFor();
         assertEquals(null, eval("window.appSnippetOtherLoads"));
@@ -333,6 +378,7 @@ class SnippetImportIT {
     @Test
     void m_devModeRegistersEveryModule() {
         assumeTrue(DEV_MODE, "development mode only");
+        assertRouteLoads("/snippet-missing-module");
         page.navigate(BASE_URL + "/snippet-missing-module");
         page.locator("#m1-run").click();
         assertThat(page.locator("#m1-result")).hasText("value mark:one");
