@@ -237,7 +237,7 @@ against a future change to page calls.
 | `DelegateOptionsTest.browserDefaultAllowedLater_delegateFollows` | open bug [vaadin/flow#27171](https://github.com/vaadin/flow/issues/27171): changing `setBrowserDefaultAllowed` on an active shortcut does not update the keydown delegate |
 | `EcosystemCspIT` `enhancedTabs`, `fullCalendar`, `superfields` | these third-party add-ons do not declare their string fallbacks yet |
 | `SnippetImportIT` (all), `ImportIT.x1_snippetsAccepted` | `@JsDefinitionImport` on `JsSnippets` needs vaadin/flow#27853 (open) |
-| `ImportIT.missingImportingDefinition` (`uses-fix` profiles) | needs vaadin/flow#27078 (not in rc4) |
+| `ImportIT.missingImportingDefinition` (`uses-fix` profiles) | vaadin/flow#27078 is in rc4. `@Uses` is on `UsesFixView`, so since vaadin/flow#27821 the module loads only with the `/uses-fix` chunk; on `/missing-import` the browser throws "acme-reflected-import.js is not loaded, since no view shown so far loaded it", the server logs nothing |
 | `ImportIT.bundleCarriesOnlyReachedImports`, `ImportIT.modulesLoadOnFirstCallAndOnce`, `ModuleCallsIT.f1_…` | expect the behaviour of vaadin/flow#27493, which vaadin/flow#27821 changed on purpose (modules load with the view chunks) |
 
 ## 7. Notes and open points

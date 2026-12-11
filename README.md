@@ -152,8 +152,14 @@ Expected failures:
   (`js-definition-reachability/`): `@JsDefinitionImport` on `JsSnippets`
   needs vaadin/flow#27853, which is not in rc4. `SnippetImportView` fails
   in its static initializer.
-- `ImportIT.missingImportingDefinition` (`uses-fix` profiles): needs
-  vaadin/flow#27078, which is not in rc4.
+- `ImportIT.missingImportingDefinition` (`uses-fix` profiles): vaadin/flow#27078
+  is in rc4 (it came to 25.4 with the #27077 pick). The test fails because
+  `@Uses(ReflectedImportJs.class)` is on `UsesFixView`, and since
+  vaadin/flow#27821 the imported module loads only with the chunk of
+  `/uses-fix`. On `/missing-import` the call does nothing and the server logs
+  nothing. The browser throws `Frontend/generated/jar-resources/acme-reflected-import.js
+  is not loaded, since no view shown so far loaded it. A module is loaded with
+  the views that reach the @JsDefinition that imports it, as a @JsModule is.`
 - `ImportIT.bundleCarriesOnlyReachedImports`,
   `ImportIT.modulesLoadOnFirstCallAndOnce` and
   `ModuleCallsIT.f1_moduleOfAnotherView_loadedByTheCallOnceWithAWarning`
