@@ -8,6 +8,12 @@ Chrome, production mode unless said otherwise).
 a PR that is not in rc4, expects a behaviour that was changed on purpose,
 or is in a third-party add-on.
 
+**Rerun on 25.4.0-rc5 (2026-12-11):** the same results, with one new
+expected failure: `ChartsDeclaredFunctionIT`, which puts an encoded snippet
+into the chart configuration JSON by hand with the internal `JacksonCodec`.
+rc5 no longer accepts this. See the rc5 section of the
+[README](../README.md#results-on-2026-12-11-2540-rc5).
+
 Contents:
 
 1. [Overview](#1-overview)
@@ -239,6 +245,7 @@ against a future change to page calls.
 | `SnippetImportIT` (all), `ImportIT.x1_snippetsAccepted` | `@JsDefinitionImport` on `JsSnippets` needs vaadin/flow#27853 (open) |
 | `ImportIT.missingImportingDefinition` (`uses-fix` profiles) | vaadin/flow#27078 is in rc4. `@Uses` is on `UsesFixView`, so since vaadin/flow#27821 the module loads only with the `/uses-fix` chunk; on `/missing-import` the browser throws "acme-reflected-import.js is not loaded, since no view shown so far loaded it", the server logs nothing |
 | `ImportIT.bundleCarriesOnlyReachedImports`, `ImportIT.modulesLoadOnFirstCallAndOnce`, `ModuleCallsIT.f1_…` | expect the behaviour of vaadin/flow#27493, which vaadin/flow#27821 changed on purpose (modules load with the view chunks) |
+| `ChartsDeclaredFunctionIT` (rc5 only) | puts an encoded snippet into the chart configuration JSON by hand with the internal `JacksonCodec`; rc5 no longer accepts this; the test will move to the real Charts API |
 
 ## 7. Notes and open points
 

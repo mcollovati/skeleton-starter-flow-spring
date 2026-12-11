@@ -4,7 +4,7 @@ This branch (`repro/csp-all`) collects the use cases of the CSP reproducer
 branches into one place. The original branches are not changed. Use them
 when you need the exact state that was tested for a PR.
 
-Vaadin **25.4.0-rc4**, Spring Boot 4.2.0. The root application runs with
+Vaadin **25.4.0-rc5**, Spring Boot 4.2.0. The root application runs with
 `vaadin.contentSecurityPolicy=strict`. Open http://localhost:8080/ for an
 index of all cases.
 
@@ -122,6 +122,36 @@ The ITs use Playwright with Google Chrome and open `http://localhost:8080`
 Each folder has its own README with its commands. `scripts/run-all.sh` runs
 the root and every folder, with every Maven profile and Spring profile
 that the READMEs describe, and writes a summary.
+
+## Results on 2026-12-11 (25.4.0-rc5)
+
+All folders now use 25.4.0-rc5. Run with `scripts/run-all.sh` (37 minutes).
+The results are the same as on rc4 (next section), with one new expected
+failure in the root Playwright ITs.
+
+| Part | Result |
+|---|---|
+| Root, unit and browserless tests | 13 of 14 pass (vaadin/flow#27171) |
+| Root, Playwright ITs (production, strict) | 167 of 168 pass; all 66 hidden-element and call-order tests pass |
+| `addon-fallback/` | 34 of 37 pass |
+| `js-definition-reachability/`, 9 profile sets in production | 112 tests each; only the expected failures of rc4 |
+| `js-definition-reachability/`, development mode | `ModuleCallsIT` 25 of 25 (4 skipped); `SnippetImportIT` only the expected failures |
+| `js-definition-reachability/scripts/27568-cases.sh` | 17 of 17 |
+| `spring-security-nonce/`, production, 19 cases × `CspCaseIT` | 209 of 209 |
+| `spring-security-nonce/`, development, 14 cases × `CspDevModeIT` | 42 of 42 (14 skipped, production only) |
+| `manual-overrides/check/check.mjs` | overrides 9 of 9, baseline 7 of 7 |
+| `enforced-header/check/check.sh` | 6 of 6 |
+
+New expected failure on rc5:
+
+- `ChartsDeclaredFunctionIT.declaredFunctionInConfiguration_dataLabelsFormatted`
+  (root): the view puts an encoded snippet into the chart configuration JSON
+  by hand, with the internal `JacksonCodec`. rc5 no longer accepts this, so
+  the data labels are not formatted. This is not a supported API; the test
+  will move to the real Charts API.
+
+The other expected failures are the same as on rc4 (listed below);
+vaadin/flow#27853 is not in rc5 either.
 
 ## Results on 2026-12-11 (25.4.0-rc4)
 

@@ -12,10 +12,10 @@
 
     <properties>
         <java.version>21</java.version>
-        <vaadin.version>25.4.0-rc4</vaadin.version>
+        <vaadin.version>25.4.0-rc5</vaadin.version>
         <!-- Flow version for flow-bom and flow-maven-plugin. vaadin/flow#27471
-             and #27765 are in 25.4.0-rc4. -->
-        <flow.version>25.4.0-rc4</flow.version>
+             and #27765 are in 25.4.0-rc5. -->
+        <flow.version>25.4.0-rc5</flow.version>
         <!-- The security configuration to run, as a Spring profile. See the
              table in README.md. Change it with -Dcsp.case=<name>. -->
         <csp.case>vaadin-only</csp.case>
