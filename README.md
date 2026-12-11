@@ -1,3 +1,43 @@
+# Reproducer: production build fails with `TS5058` when `src/main/frontend` is a symlink
+
+Branch of [vaadin/skeleton-starter-flow-spring](https://github.com/vaadin/skeleton-starter-flow-spring)
+(`v25.4`, Vaadin 25.4.0-rc4). Maven counterpart of the Gradle reproducer
+[`issues/symlinked-frontend-tsc-path`](https://github.com/mcollovati/vaadin-gradle-issues-reproducers/tree/issues/symlinked-frontend-tsc-path).
+Compare with `v25.4` to see the whole trigger:
+
+- `src/main/frontend` is a **symbolic link** to `shared/src/main/frontend`.
+- `MainView` loads one project-local module (`@JsModule("./marker-widget.js")`),
+  so the production build runs Vite and its TypeScript checker instead of
+  reusing the precompiled bundle.
+
+## Run
+
+```bash
+./mvnw package -DskipTests
+```
+
+Fails in `vaadin:build-frontend`:
+
+```
+error TS5058: The specified path does not exist: '<repo>/shared/tsconfig.json'.
+```
+
+`tsc` looks three folders above the symlink's **target** (`shared/`), not in
+the project folder, where Flow generated `tsconfig.json`.
+
+## Controls
+
+| Change | Result |
+|---|---|
+| none (25.4.0-rc4, `vite-plugin-checker` 1.1.0) | **fails** |
+| `-Dvaadin.version=25.4.0-alpha7` (`vite-plugin-checker` 1.0.0) | **fails** |
+| `-Dvaadin.version=25.4.0-alpha6` (`vite-plugin-checker` 0.14.5) | passes |
+| replace the symlink with a real folder: `rm src/main/frontend && cp -r shared/src/main/frontend src/main/frontend` | passes |
+
+Clean between runs: `rm -rf target node_modules src/main/bundles shared/src/main/frontend/generated`.
+
+---
+
 # Project Base for Vaadin and Spring Boot
 
 This project can be used as a starting point to create your own Vaadin application with Spring Boot.
