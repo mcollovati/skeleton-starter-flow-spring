@@ -1,99 +1,163 @@
-# Project Base for Vaadin and Spring Boot
+# Reproducer: nested `Signal.cached` returns old values (vaadin/flow#26131)
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+- Issue: https://github.com/vaadin/flow/issues/26131
+- Fix: https://github.com/vaadin/flow/pull/26523 (branch `fix/cached-signal-refresh-nested-on-read`)
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+When a `Signal.cached` depends on another `Signal.cached` and no effect or
+binding listens to it, `peek()` on the outer signal returns the old value after
+the source changed:
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+```java
+ValueSignal<Integer> source = new ValueSignal<>(1);
+Signal<Integer> inner = Signal.cached(source.map(value -> value * 10));
+Signal<Integer> outer = Signal.cached(Signal.computed(() -> inner.get() + 1));
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
-
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
-
-Once configurations are set clicking `Run` will start the application
-
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
-
-Clicking on the green run button will start the application.
-
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
-
-
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
-
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+outer.peek();          // 11
+source.set(2);
+outer.peek();          // expected 21, actual 11
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+The project is the Spring skeleton on `upstream/v25.5` (Vaadin 25.5-SNAPSHOT),
+with no npm or extra tools.
 
-### Live Reload (optional)
+## What is in the project
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+- `NestedCachedSignalCases`: 23 cases. Each case makes its own signals and
+  fails with a message that says what was expected and what was seen. 18
+  cases check the fix; 5 cases check problems raised in review comments on
+  the PR (see the last table).
+- `MainView` (route `/`):
+  - "Issue example": the code above with buttons. Press "Read outer.peek()",
+    then "source + 1", then "Read outer.peek()" again. Before the fix the
+    second read shows `outer.peek() = 11, expected 21`. "Attach binding" adds a
+    component with an effect on `outer`, to compare with a listener.
+  - "Cases": a "Run" button and a result for each case, and "Run all cases"
+    with a summary.
+- `NestedCachedSignalTest` (browserless): clicks every "Run" button, the issue
+  example and "Run all cases" in `MainView`, and checks for `PASS`.
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+## How to run
 
-## Structure
+Without the fix (the published 25.5-SNAPSHOT, built from `main`):
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+```
+./mvnw -U test               # browserless tests, 18 of 25 fail
+./mvnw spring-boot:run       # open http://localhost:8080
+```
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+With the fix: build `flow-server` from the PR branch, so that it replaces the
+published 25.5-SNAPSHOT in your local Maven repository, then run the same
+commands without `-U` (`-U` downloads the published snapshot again):
 
-## Code Formatting
+```
+# in a Flow checkout, on the PR branch
+mvn install -DskipTests -pl flow-server
+```
 
-The project includes the Spotless code formatter.
+`flow-server` is enough for the tests. To run the application in development
+mode, install also the modules that the frontend build uses, so that they all
+come from the same commit:
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+```
+mvn install -DskipTests -pl flow-server,flow-build-tools,flow-plugins/flow-plugin-base,flow-plugins/flow-maven-plugin,flow-client -am
+```
 
-## Useful links
+To go back to the published snapshot, run `./mvnw -U test` again.
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+## Cases and results
+
+Results from 2026-12-11, with `flow-server` from three builds:
+
+| Build | Tests that fail | Cases that fail |
+|---|---|---|
+| Before the fix: the published 25.5-SNAPSHOT of that day | 18 of 25 | 16 of 23 |
+| First version of the PR, `f85741e3ba` | 5 of 25 | 4 of 23, all from review comments |
+| PR with the review fixes, `3ded6e3c45` | 0 of 25 | 0 of 23 |
+
+In the first five tables every case passes with both versions of the PR, so
+they show only the result before the fix.
+
+### Old values (the bug of #26131)
+
+| Case | Expected | Before the fix |
+|---|---|---|
+| `single-level-control` | Control: one cached signal, `peek()` 10, then 20 | PASS |
+| `peek-local-source` | Issue example, local `ValueSignal`: 11, then 21 | FAIL: got 11 after `source.set(2)` |
+| `peek-shared-source` | Same with a `SharedValueSignal`: 11, then 21 | FAIL: got 11 after `source.set(2)` |
+| `peek-three-levels` | Three cached levels: 22, then 42 | FAIL: got 22 after `source.set(2)` |
+| `peek-after-binding-detached` | A component with an effect on `outer` is detached, `source.set(3)`, then `outer.peek()` in the click listener returns 31; after attach the label shows 31 | FAIL: `peek()` got 21 |
+| `new-effect-after-change` | An effect created after `source.set(2)` reads 21 in its first run | FAIL: the effect ran twice, with 21 and then 11 |
+
+### Effects and bindings
+
+| Case | Expected | Before the fix |
+|---|---|---|
+| `attached-effect-follows` | Control: an attached effect runs with 11, 21, 31 | PASS |
+| `reattach-after-change` | Detach, `source.set(2)`, attach: the effect runs again with 21 and then follows `source.set(3)` | PASS |
+| `reattach-after-no-op-change` | Detach, change to a source value with the same result, attach: the effect does not run again | PASS |
+| `effect-over-throwing-cached` | An effect that catches the exception of nested cached signals shows `10`, `error negative -1`, `error negative -2`, `null`, `20` | FAIL: `MissingSignalUsageException` after the first exception |
+| `effect-constant-cached` | `Signal.effect(...)` over a cached signal that reads no signal throws `MissingSignalUsageException: Effect action must read at least one signal value.` | PASS |
+
+`effect-constant-cached` checks that the fix does not hide this error. The
+exception from the cached signal itself is also logged with a stack trace as an
+uncaught exception of the effect; that log is expected.
+
+### How often computations run
+
+| Case | Expected | Before the fix |
+|---|---|---|
+| `no-op-change-not-recomputed` | A second read without changes runs nothing. After `source.set(11)` (same `% 10` value) the inner computation runs again and the outer does not | FAIL: the inner computation did not run again (old value) |
+| `diamond-30-levels` | 91 cached signals in a diamond graph: each computation runs once per change (91, then 182 in total), in less than 5 s | FAIL: 91 after `source.set(2)`, nothing was computed again |
+| `dependency-no-longer-read` | After the outer computation stops reading a cached dependency, that dependency is not computed again | FAIL: `outer.peek()` got the old value 1 instead of 0 |
+
+### Exceptions
+
+| Case | Expected | Before the fix |
+|---|---|---|
+| `inner-throws-outer-rethrows` | `outer.peek()` gives 1, `ArithmeticException("negative -1")`, `null`, `"negative -2"`, `"negative -3"`, 5 | FAIL: no exception after `source.set(-1)` |
+| `read-fails-usage-denied` | Reading a cached signal that throws, while registering the usage is denied (internal `UsageTracker` API): the original `ArithmeticException` is thrown, not the `DeniedSignalUsageException` | PASS |
+
+### Transactions and serialization
+
+| Case | Expected | Before the fix |
+|---|---|---|
+| `aborted-transaction` | Inside a transaction that is rejected later, `outer.get()` returns 21; after the rejection `outer.peek()` returns 11 | FAIL: got 11 inside the transaction |
+| `serialized-signals` | After Java serialization, the copy of `outer` returns 21 after `source.set(2)` on the copy, and the original still returns 11 | FAIL: the copy got 11 |
+
+The 6 cases in these tables that pass before the fix check behavior that the
+fix must keep.
+
+### Review comments on PR #26523
+
+These cases come from review threads that were open on 2026-12-11. Each case
+expects the behavior that the comment asks for. Commit `3ded6e3c45` fixes them.
+
+| Case | Review comment | Expected | Before the fix | `f85741e3ba` | `3ded6e3c45` |
+|---|---|---|---|---|---|
+| `stored-missing-usage-reader` | caalador, `AbstractSharedSignal.java:206`: no usage is registered for a cached signal that stored a `MissingSignalUsageException` after reading other signals | An effect that catches the exception runs again when `outer` recovers: `[missing signal usage, 42]` | FAIL: `[missing signal usage]` | FAIL: `[missing signal usage]` | PASS |
+| `refresh-error-reaches-catch` | caalador, `CachedSignal.java:354`: an exception while refreshing a dependency skips the `try`/`catch` of the computation | `outer.peek()` returns the fallback -1, like `Signal.computed` with the same code, then 2 after the inner recovers | FAIL: old value 1 | FAIL: `MissingSignalUsageException` | PASS |
+| `shared-conversion-error-recovers` | caalador, `AbstractSharedSignal.java:196`: the change applies to all shared signals, not only cached ones | An effect over a `SharedValueSignal` whose conversion fails runs again after `asInt.set(5)`: `[error, 5]` | FAIL: `[error]` | PASS | PASS |
+| `denied-read-keeps-stored-exception` | review bot, `AbstractSharedSignal.java:210`: `addSuppressed` changes the exception stored in the cache | Three reads that are denied usage registration (internal `UsageTracker` API) have no suppressed exceptions (`[0, 0, 0]`); a plain `peek()` after them has none either | PASS: `[0, 0, 0]` | FAIL: `[1, 2, 3]`, the stored exception grows | PASS |
+| `listener-after-no-usage-branch` | review bot thread on the dead effect: the dependent count of a cached signal stays too high when `revalidateAndListen()` throws (exists on main) | Effect over `cached(() -> enabled.peek() ? source.get() : 0)`, detached; `enabled.set(false)`, `source.set(2)`, attach again; then `enabled.set(true)`, `source.set(3)`: the last effect run reads 3 | FAIL: runs `[1]`, the attach throws `MissingSignalUsageException` | FAIL: same as before | PASS |
+
+What `3ded6e3c45` changes:
+
+- A cached signal decides itself when a failed read registers a usage: only
+  when it has a state, not by the exception type.
+- When the computation reads no signal but a previous state exists, the
+  `MissingSignalUsageException` is stored with the previous dependencies. The
+  refresh no longer throws, the outer computation can catch the exception, and
+  a listener waits for the next change of those dependencies.
+- If starting to listen throws, the listener count goes down again.
+- When registering the usage of a failed read is denied, the original exception
+  is thrown with nothing attached, so the stored exception does not change.
+
+Notes:
+
+- `shared-conversion-error-recovers` already passed with `f85741e3ba`. The
+  comment asked for a Flow test and a note in the PR description, because the
+  change is visible outside cached signals.
+- `listener-after-no-usage-branch` also fails on main. It fails only when the
+  effect starts listening while the computation reads no signal (here, on
+  attach). If the effect is already attached when the computation switches to
+  that branch, the effect recovers also before the fix.
