@@ -72,6 +72,7 @@ Open http://localhost:8080/app/ (for `url-mapping`: http://localhost:8080/app/ui
 | url-mapping | `-Dspring.profiles.active=url-mapping` | `vaadin.url-mapping=/ui/*` |
 | two-servlets | `-Dspring.profiles.active=two-servlets` | a second `SpringServlet` at `/second/*` (load-on-startup 2) |
 | two-servlets, second first | `"-Dspring.profiles.active=two-servlets -Dsecond.load-on-startup=0"` | the second servlet starts first |
+| custom-servlet | `-Dspring.profiles.active=custom-servlet` | the [documented servlet customization](https://vaadin.com/docs/latest/flow/integrations/spring/configuration#customizing-vaadin-servlet-and-service) (`CustomServletConfig`) |
 
 ## Results (2026-12-14)
 
@@ -83,5 +84,7 @@ Baseline: Vaadin 25.5-SNAPSHOT of 2026-12-14. PR: head `ac94e9282d`. Spring Boot
 | url-mapping | 13/13 | 13/13 | springServlet |
 | two-servlets | 13/13 | 13/13 | springServlet |
 | two-servlets, second first | 13/13 | 13/13 | secondVaadinServlet |
+| custom-servlet | 13/13 | 13/13 | springServlet (`OverriddenSpringServlet`) |
 
-No change for a Spring Boot war with a non-root context path.
+No change for a Spring Boot war with a non-root context path, also with the documented servlet
+customization (see `repro/spring-security-27805-boot` for details).
