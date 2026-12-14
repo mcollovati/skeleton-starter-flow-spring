@@ -9,14 +9,12 @@ import com.vaadin.flow.server.PWA;
 import com.vaadin.flow.theme.lumo.Lumo;
 
 /**
- * The entry point of the Spring Boot application.
- *
- * Use the @PWA annotation make the application installable on phones, tablets
- * and some desktop browsers.
- *
+ * Spring Boot application. The {@code @PWA} annotation adds the manifest and
+ * the icons, which Spring Security must let an anonymous user load
+ * ({@code RequestUtil.isPwaResource}).
  */
 @SpringBootApplication
-@PWA(name = "Project Base for Vaadin with Spring", shortName = "Project Base")
+@PWA(name = "Spring Security without Boot", shortName = "PR 27805")
 @StyleSheet(Lumo.STYLESHEET)
 @StyleSheet("styles.css")
 public class Application implements AppShellConfigurator {
