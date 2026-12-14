@@ -3,12 +3,13 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <!-- Reproducer for vaadin/flow#27805 (issue vaadin/flow#27797): Spring
-         Security with VaadinSecurityConfigurer in a plain Spring MVC
+    <!-- Reproducer for vaadin/flow#27806 (on top of vaadin/flow#27805, issue
+         vaadin/flow#27797): Spring Security with VaadinSecurityConfigurer and
+         @Import(SpringSecurityConfiguration.class) in a plain Spring MVC
          application, without Spring Boot. War in a standalone Tomcat. -->
     <groupId>com.example</groupId>
-    <artifactId>spring-security-27805-plain-spring</artifactId>
-    <name>vaadin/flow#27805 - plain Spring</name>
+    <artifactId>spring-security-27806-plain-spring</artifactId>
+    <name>vaadin/flow#27806 - plain Spring</name>
     <version>1.0-SNAPSHOT</version>
     <packaging>war</packaging>
 
@@ -16,12 +17,11 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <vaadin.version>25.5-SNAPSHOT</vaadin.version>
-        <!-- Flow version. Default: the latest 25.5 snapshot (without the PR).
-             To test vaadin/flow#27805, install the PR branch as
-             25.5.pr27805-SNAPSHOT (see README.md) and add
-             -Dflow.version=25.5.pr27805-SNAPSHOT. flow-bom is imported before
+        <!-- Flow with vaadin/flow#27806 and vaadin/flow#27805, installed as
+             25.5.pr27806-SNAPSHOT (see README.md). SpringSecurityConfiguration
+             is not in a 25.5 snapshot yet. flow-bom is imported before
              vaadin-bom, so this version wins. -->
-        <flow.version>25.5-SNAPSHOT</flow.version>
+        <flow.version>25.5.pr27806-SNAPSHOT</flow.version>
         <!-- The versions of Spring Boot 4.2.0, without Spring Boot -->
         <spring-framework.version>7.1.0</spring-framework.version>
         <spring-security.version>7.2.0</spring-security.version>
