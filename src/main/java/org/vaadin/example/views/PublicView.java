@@ -30,7 +30,8 @@ public class PublicView extends VerticalLayout {
         setId("public-view");
         Paragraph servlet = new Paragraph("Servlet used by the security checks: "
                 + securityServlet() + " / this request: "
-                + VaadinServlet.getCurrent().getServletName());
+                + VaadinServlet.getCurrent().getServletName() + " ("
+                + VaadinServlet.getCurrent().getClass().getSimpleName() + ")");
         servlet.setId("security-servlet");
         Paragraph result = new Paragraph();
         result.setId("public-result");
