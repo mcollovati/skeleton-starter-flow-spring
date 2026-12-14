@@ -1,99 +1,106 @@
-# Project Base for Vaadin and Spring Boot
+# vaadin/flow#27805 with plain Spring (no Spring Boot)
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+Tests [vaadin/flow#27805](https://github.com/vaadin/flow/pull/27805), the fix for the
+Spring Boot dependency of issue [vaadin/flow#27797](https://github.com/vaadin/flow/issues/27797):
+`VaadinSecurityConfigurer` in a Spring MVC application without Spring Boot. War in a
+standalone Tomcat 11, context path `/app`.
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+Other branches for the same PR:
+- `repro/spring-security-27805-boot`: Spring Boot executable jar
+- `repro/spring-security-27805-boot-war`: Spring Boot war in a standalone Tomcat
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+The app:
+- `AppInitializer` extends `VaadinMVCWebAppInitializer`; `SecurityInitializer` registers the
+  Spring Security filter. No `web.xml`.
+- `SecurityConfig`: `VaadinSecurityConfigurer` with a Flow login view. The PR does not register
+  the security beans without Boot (that is left for a follow-up), so this class creates the beans
+  that Boot's `SpringSecurityAutoConfiguration` creates: `RequestUtil`, `NavigationAccessControl`,
+  `NavigationAccessControlInitializer`, `VaadinDefaultRequestCache`, `VaadinRolePrefixHolder`,
+  `AuthenticationContext`, and the Vaadin-aware `SecurityContextHolderStrategy`.
+- The Maven enforcer plugin fails the build if any `org.springframework.boot` jar is on the class path.
+- Views: public (`/`), logged-in users (`/private`), ADMIN (`/admin`), and `@PWA`. Production mode.
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
+## Install the PR
 
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
+The app uses the latest `25.5-SNAPSHOT` by default: that is the baseline, without the PR.
+To test the PR, install its Flow branch with its own version, so it never mixes with the
+nightly snapshot:
 
-Once configurations are set clicking `Run` will start the application
-
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
-
-Clicking on the green run button will start the application.
-
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
-
-
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
-
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+```
+# in a vaadin/flow clone
+gh pr checkout 27805
+mvn versions:set -DnewVersion=25.5.pr27805-SNAPSHOT -DgenerateBackupPoms=false -DprocessAllModules=true
+mvn install -DskipTests -Dcheckstyle.skip=true -Dspotless.skip=true -Dmaven.javadoc.skip=true \
+  -pl '!flow-plugins/flow-gradle-plugin,!vaadin-quarkus,!vaadin-quarkus/deployment,!vaadin-quarkus/runtime'
+git checkout -- .   # undo the version change
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+Then add `-Dflow.version=25.5.pr27805-SNAPSHOT` to the build command below.
 
-### Live Reload (optional)
+## Users
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+- `user` / `user`: role USER
+- `admin` / `admin`: roles USER and ADMIN
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+## Checks
 
-## Structure
+The same checks for every case. Steps 1-4 need no browser (`curl -i`).
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+1. anonymous `GET /` (public view, `@AnonymousAllowed`) gives 200, not a redirect to the login
+2. anonymous `GET /private` redirects to the login view
+3. anonymous `GET /manifest.webmanifest` gives 200 (`@PWA`, `RequestUtil.isPwaResource`)
+4. anonymous `GET /icons/icon-192x192.png` gives 200
+5. browser: the public view opens; "Server round trip" shows "Round trip OK" (anonymous UIDL request)
+6. browser: `/private` shows the login view; log in as `user`; the private view shows "User: user"; "Server round trip" works
+7. browser: `user` does not get `/admin`
+8. browser: "Log out", then `/private` shows the login view again
+9. browser: log in as `admin`; `/admin` shows the admin view
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+The public view also shows "Servlet used by the security checks": the servlet that the PR stores
+in the servlet context (`<no attribute>` without the PR).
 
-## Code Formatting
+All paths are under the context path, for example `GET /app/private`.
 
-The project includes the Spotless code formatter.
+## Run
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+The Cargo plugin downloads Tomcat 11.0.27 from Maven Central and deploys the war:
 
-## Useful links
+```
+mvn clean package cargo:run -DskipTests [-Dflow.version=25.5.pr27805-SNAPSHOT] [-Dwar.jvmargs="<case>"]
+```
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+Open http://localhost:8080/app/ (for the URL mapping cases: http://localhost:8080/app/ui/).
+`-Dwar.port=<port>` changes the port. Ctrl-C stops Tomcat. Vaadin properties are JVM system
+properties here (the Spring environment reads them).
+
+| Case | `-Dwar.jvmargs` | What it checks |
+|---|---|---|
+| default | none | root mapping: `DispatcherServlet` at `/*`, Vaadin at `/vaadinServlet/*` |
+| urlMapping | `-Dvaadin.urlMapping=/ui/*` | camelCase property, Vaadin at `/ui/*` |
+| url-mapping | `-Dvaadin.url-mapping=/ui/*` | dash-separated property (new in the PR) |
+| lazy | `-Dvaadin.load-on-startup=false` | old lazy start (the PR starts the servlet at deploy time by default) |
+| lazy, camelCase | `-Dvaadin.loadOnStartup=false` | same, camelCase property |
+| empty load-on-startup | `-Dvaadin.load-on-startup=` | an empty value keeps the default (start at deploy time) |
+
+## Results (2026-12-14)
+
+Baseline: Vaadin 25.5-SNAPSHOT of 2026-12-14. PR: head `ac94e9282d`. Spring Framework 7.1.0,
+Spring Security 7.2.0, Tomcat 11.0.27.
+
+| Case | Baseline | PR |
+|---|---|---|
+| default | deploy fails | 13/13 |
+| urlMapping | not run | 13/13 |
+| url-mapping | not run | 13/13 |
+| lazy | not run | 12/13 |
+| lazy, camelCase | not run | 12/13 |
+| empty load-on-startup | not run | 13/13 |
+
+- Baseline: the war does not deploy. Creating the `requestUtil` bean fails with
+  `java.lang.NoClassDefFoundError: org/springframework/boot/web/servlet/ServletRegistrationBean`.
+  This is the problem of the issue.
+- PR: login, logout, roles, anonymous public view, anonymous UIDL requests and PWA resources
+  work. The security checks use `springServlet`.
+- lazy (PR): the first anonymous `GET /` is redirected to the login view, because the servlet has
+  not started yet. After the first request reaches the servlet, everything works. This is the
+  behaviour that the PR describes for `vaadin.load-on-startup=false`; Spring Boot does the same.
