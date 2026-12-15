@@ -31,7 +31,7 @@ part of the root build.
 | `pagecalls` | `demo/page-calls-27769` | #27810, flow-components#10960 | `docs/PAGE-CALLS-NOTES.md` |
 | `gridvisibility` | new on this branch | #27810, flow-components#10960, #10891 | `docs/PAGE-CALLS-NOTES.md` |
 | `addon-fallback/` | `repro/addon-csp-fallback-ecosystem-reachability` (`repro/addon-csp-fallback-ecosystem` + case 15 of `repro/addon-csp-fallback-layer1`) | #26153, #27128, #27077, #27078 | `addon-fallback/README.md` |
-| `js-definition-reachability/` | `repro/js-definition-reachability-fallbacks` | #27077, #27078, #27441, #27423, #27424, #27425, #27493, #27568, #27821, #27853 | `js-definition-reachability/README.md` |
+| `js-definition-reachability/` | `repro/js-definition-reachability-fallbacks` | #27077, #27078, #27441, #27423, #27424, #27425, #27493, #27568, #27821, #27853, #27884 | `js-definition-reachability/README.md` |
 | `spring-security-nonce/` | `repro/csp-spring-security-nonce` | #27471, #27612, #27765 | `spring-security-nonce/README.md` |
 | `manual-overrides/` | `repro/csp-manual-overrides` | docs#6882 | `manual-overrides/README.md` |
 | `enforced-header/` | `repro/csp-enforced-header-no-warning` | #27764, #27766 | `enforced-header/README.md` |

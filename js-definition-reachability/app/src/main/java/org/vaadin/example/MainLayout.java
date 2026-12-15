@@ -6,6 +6,7 @@ import org.vaadin.example.shorthand.MissingShorthandView;
 import org.vaadin.example.shorthand.ShorthandView;
 import org.vaadin.example.snippetimports.SnippetImportView;
 import org.vaadin.example.snippetimports.SnippetMissingModuleView;
+import org.vaadin.example.stringfallback.StringFallbackView;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasElement;
@@ -51,6 +52,9 @@ public class MainLayout extends Div implements RouterLayout {
                 SnippetImportView.class));
         menu.add(link("Snippets whose module another route loads",
                 SnippetMissingModuleView.class));
+        menu.add(group("Definitions the bundle lacks (#27884)"));
+        menu.add(link("Calls, snippets and refusals",
+                StringFallbackView.class));
         // Only with the module-invokers profile. Looked up by path, so this
         // class compiles without the profile
         RouteConfiguration routes = RouteConfiguration.forApplicationScope();

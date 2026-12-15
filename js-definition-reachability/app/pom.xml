@@ -177,6 +177,7 @@
                                 <it.extraCases>${extra.cases}</it.extraCases>
                                 <it.moduleInvokers>${it.moduleInvokers}</it.moduleInvokers>
                                 <it.devMode>${it.devMode}</it.devMode>
+                                <it.csp>${it.csp}</it.csp>
                             </systemPropertyVariables>
                         </configuration>
                     </plugin>
@@ -362,6 +363,21 @@
             </properties>
         </profile>
 
+        <!-- vaadin/flow#27884 S15: bundles a definition with a dynamic import()
+             of an absolute URL, which Vite can not resolve -->
+        <profile>
+            <id>bundled-url-import</id>
+            <properties>
+                <extra.cases>bundled-url-import</extra.cases>
+            </properties>
+        </profile>
+        <!-- The same with /* @vite-ignore */ -->
+        <profile>
+            <id>bundled-url-import-ignored</id>
+            <properties>
+                <extra.cases>bundled-url-import-ignored</extra.cases>
+            </properties>
+        </profile>
         <!-- Review findings on vaadin/flow#27457 (see the README). Each one
              adds src/<id>/java -->
         <profile>

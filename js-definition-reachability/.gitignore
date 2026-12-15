@@ -27,3 +27,6 @@ package-lock.json
 tsconfig.json
 types.d.ts
 vite.config.ts
+
+# Logs of scripts/27884-cases.sh
+cases-27884/

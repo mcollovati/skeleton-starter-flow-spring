@@ -1,0 +1,485 @@
+package org.vaadin.example.stringfallback;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.assertions.PlaywrightAssertions;
+
+/**
+ * Checks vaadin/flow#27884 on {@link StringFallbackView}: calls of JavaScript
+ * definitions that the production bundle lacks.
+ * <p>
+ * What each case expects depends on how the server was started:
+ * <ul>
+ * <li>{@code -Dit.csp=off}: a call that can run without the bundle works, and
+ * its JavaScript is in the UIDL response. Definitions with an import or an
+ * execution context still fail. The server does not log the "not included"
+ * error for the definitions that run as strings.</li>
+ * <li>{@code -Dit.csp=warn} or {@code strict}: every call that the bundle
+ * lacks fails, no JavaScript is sent, and the error is logged (Legioth: warn
+ * behaves like strict).</li>
+ * <li>{@code -Puses-fix} (any CSP mode): the bundle has everything, every call
+ * works through it, and no JavaScript is sent.</li>
+ * </ul>
+ * Cases S13 and the parent half of S12 use functions that the bundle has, so
+ * they work in every mode.
+ * <p>
+ * The snippet cases (SN*) expect the final design of #27884 (Legioth: all
+ * features with string counterparts fall back too). vaadin/flow#27885 does not
+ * cover them yet, so with {@code off} they fail on it.
+ * <p>
+ * Run with {@code mvn clean -Pit verify -Dit.test=StringFallbackIT
+ * -Dit.csp=off [-Puses-fix]}.
+ */
+class StringFallbackIT {
+
+    private static final String BASE_URL = System.getProperty("it.baseUrl",
+            "http://localhost:8080");
+    private static final Path SERVER_LOG = Path
+            .of(System.getProperty("it.serverLog", "target/server.log"));
+    private static final boolean USES_FIX = Boolean.getBoolean("it.usesFix");
+    private static final String CSP = System.getProperty("it.csp", "strict");
+    private static final boolean DEV_MODE = Boolean.getBoolean("it.devMode");
+
+    /** CSP off and the bundle lacks the definitions. */
+    private static final boolean STRING_MODE = "off".equals(CSP) && !USES_FIX;
+
+    private static final String NOT_INCLUDED = " declares JavaScript that was"
+            + " not included when creating the production bundle";
+    private static final String NOT_RUN = "Not run";
+
+    private static Playwright playwright;
+    private static Browser browser;
+
+    private BrowserContext context;
+    private Page page;
+    private final List<String> consoleErrors = new ArrayList<>();
+    private final List<String> uidl = new ArrayList<>();
+
+    @BeforeAll
+    static void launchBrowser() {
+        Assumptions.assumeFalse(DEV_MODE,
+                "The fallback is for production mode only");
+        playwright = Playwright.create(new Playwright.CreateOptions()
+                .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+        browser = playwright.chromium()
+                .launch(new BrowserType.LaunchOptions().setChannel("chrome"));
+        PlaywrightAssertions.setDefaultAssertionTimeout(5000);
+    }
+
+    @AfterAll
+    static void closeBrowser() {
+        if (playwright != null) {
+            playwright.close();
+        }
+    }
+
+    @BeforeEach
+    void openPage() {
+        context = browser.newContext();
+        page = context.newPage();
+        page.onConsoleMessage(message -> {
+            if ("error".equals(message.type())) {
+                consoleErrors.add(message.text());
+            }
+        });
+        page.onPageError(error -> consoleErrors.add("page error: " + error));
+        page.onResponse(response -> {
+            if (response.url().contains("v-r=uidl")) {
+                try {
+                    // Undo the escapes of JSON that the markers may contain
+                    uidl.add(response.text().replace("\\u0027", "'")
+                            .replace("\\u003c", "<").replace("\\u003e", ">")
+                            .replace("\\u0026", "&"));
+                } catch (RuntimeException e) {
+                    // The page may close before the body is read
+                }
+            }
+        });
+        if (USES_FIX) {
+            // @Uses is on UsesFixView, so the modules of the imports load
+            // with that view (#27821): open it first, then go to the cases
+            // inside the application
+            page.navigate(BASE_URL + "/uses-fix");
+            page.getByText("Calls, snippets and refusals").click();
+        } else {
+            page.navigate(BASE_URL + "/string-fallback");
+        }
+        assertThat(page.locator("#s1-run")).isVisible();
+    }
+
+    @AfterEach
+    void closePage() {
+        if (!consoleErrors.isEmpty()) {
+            System.out.println("Browser console errors: " + consoleErrors);
+        }
+        context.close();
+    }
+
+    // Calls that can run without the bundle
+
+    @Test
+    void s1_stringArgumentIsData() {
+        definitionCall("s1", "'S1:' + $0", "S1:it's \"quoted\" </script> ${x} ä");
+    }
+
+    @Test
+    void s2_noArguments() {
+        definitionCall("s2", "'S2:no-args'", "S2:no-args");
+    }
+
+    @Test
+    void s3_varargs() {
+        definitionCall("s3a", "'S3:' + $0", "S3:p:2:a|b");
+        definitionCall("s3b", "'S3:' + $0", "S3:p:0:");
+    }
+
+    @Test
+    void s4_typedResult() {
+        definitionResult("s4", "return $0 * 2", "S4:42");
+    }
+
+    @Test
+    void s4b_recordResult() {
+        definitionResult("s4b", "name: 'S4b:'", "S4b:abc:3");
+    }
+
+    @Test
+    void s5_await() {
+        definitionResult("s5", "return 'S5:awaited'", "S5:awaited");
+    }
+
+    @Test
+    void s6_errorReachesServer() {
+        run("s6");
+        if (expectWorks()) {
+            assertThat(result("s6"))
+                    .hasText(Pattern.compile("^error: .*S6:failure x"));
+        } else {
+            assertMissingFunctionError("s6");
+        }
+        assertSent("throw new Error('S6:failure", STRING_MODE);
+    }
+
+    @Test
+    void s7_shorthand() {
+        run("s7");
+        if (expectWorks()) {
+            assertThat(target("s7")).hasText("S7:prepended");
+        } else {
+            // The case empties the target before the call
+            page.waitForTimeout(1000);
+            assertThat(target("s7")).hasText("");
+        }
+        assertSent("this.prepend", STRING_MODE);
+    }
+
+    @Test
+    void s8_elementArgument() {
+        definitionCall("s8a", "'S8:' + ($0", "S8:s8a-label");
+        definitionCall("s8b", "'S8:' + ($0", "S8:null");
+    }
+
+    @Test
+    void s9_pageCallThis() {
+        // The bundled function is strict code, so a page call gets null as
+        // `this`. A string must behave the same
+        definitionCall("s9", "'S9:' + (this", "S9:null");
+    }
+
+    @Test
+    void s10_trailingLineComment() {
+        definitionCall("s10", "S10: trailing comment", "S10:commented");
+    }
+
+    @Test
+    void s11_twoCallsInOneRoundTrip() {
+        definitionCall("s11", "'S11:' +", "S11:2");
+        run("s11");
+        if (expectWorks()) {
+            assertThat(target("s11")).hasText("S11:4");
+        }
+    }
+
+    @Test
+    void s12_subInterfaceOfBundledDefinition() {
+        definitionCall("s12", "'S12:' +", "S12:from-parent");
+        // The inherited method always uses the bundled function
+        assertSent("S12-parent:", false);
+    }
+
+    @Test
+    void s13_sameJavaScriptAsBundled() {
+        run("s13");
+        // The bundle has the function, so this works in every mode
+        assertThat(target("s13")).hasText("S13:twin");
+        assertSent("'S13:' + $0", false);
+        assertNotReported("UnbundledTwinJs");
+    }
+
+    @Test
+    void s15_absoluteImport() {
+        // Never bundled, not even with uses-fix: a bundled import() of an
+        // absolute URL stops the build (profile bundled-url-import). So it
+        // works exactly when the CSP mode allows strings
+        urlImport("s15", "S15:probe");
+        urlImport("s15b", "S15b:probe");
+    }
+
+    private void urlImport(String id, String expected) {
+        boolean off = "off".equals(CSP);
+        run(id);
+        if (off) {
+            assertThat(target(id)).hasText(expected);
+        } else {
+            assertStaysNotRun(id);
+        }
+        assertSent("'" + expected.substring(0, expected.indexOf(':') + 1)
+                + "' + module", off);
+    }
+
+    @Test
+    void s16_relativeImport() {
+        // Only the build resolves a ./ path, so sent as a string it fails in
+        // the browser, as vaadin/flow#27885 documents
+        run("s16");
+        if (USES_FIX) {
+            assertThat(target("s16")).hasText("S16:loaded");
+        } else {
+            assertStaysNotRun("s16");
+        }
+        assertSent("'S16:loaded'", STRING_MODE);
+    }
+
+    @Test
+    void definitionsThatRunAsStringsAreNotReported() throws IOException {
+        for (String id : List.of("s1", "s9", "s12")) {
+            run(id);
+        }
+        page.waitForTimeout(1000);
+        for (String name : List.of("UnbundledJs", "UnbundledPageJs",
+                "UnbundledChildJs")) {
+            if (USES_FIX || STRING_MODE) {
+                assertNotReported(name);
+            } else {
+                assertReported(name);
+            }
+        }
+    }
+
+    // Definitions that always need the bundle
+
+    @Test
+    void n1_import() {
+        refusedCall("n1", "unbundledMark('N1:')", "N1:imported", "UnbundledImportJs");
+    }
+
+    @Test
+    void n2_parentWithImport() {
+        refusedCall("n2", "'N2:plain'", "N2:plain", "UnbundledImportChildJs");
+    }
+
+    @Test
+    void n3_executionContext() {
+        refusedCall("n3", "'N3:plain'", "N3:plain", "UnbundledContextJs");
+    }
+
+    // Snippets (not in vaadin/flow#27885)
+
+    @Test
+    void sn1_filterSnippet() {
+        run("sn1");
+        target("sn1").press("y");
+        target("sn1").press("x");
+        if (expectWorks()) {
+            assertThat(result("sn1")).hasText("SN1:keydown");
+        } else {
+            assertStaysEmpty("sn1");
+        }
+        assertSent("return event.key === $0", STRING_MODE);
+    }
+
+    @Test
+    void sn2_eventDataSnippet() {
+        run("sn2");
+        target("sn2").press("k");
+        if (expectWorks()) {
+            assertThat(result("sn2")).hasText("SN2:k:data");
+        } else {
+            assertStaysEmpty("sn2");
+        }
+        assertSent("'SN2:' + event.key", STRING_MODE);
+    }
+
+    @Test
+    void sn3_snippetToBundledCall() {
+        definitionCall("sn3", "'SN3:' + $0", "SN3:bundled-call:B-call");
+    }
+
+    @Test
+    void sn4_snippetToUnbundledCall() {
+        definitionCall("sn4", "'SN3:' + $0", "SN3:unbundled-call:S-call");
+    }
+
+    @Test
+    void sn5_initializerSnippet() {
+        definitionCall("sn5", "'SN5:' + $0", "SN5:initialized");
+    }
+
+    @Test
+    void sn6_annotationFilterAndEventData() {
+        run("sn6");
+        target("sn6").press("a");
+        target("sn6").press("u");
+        if (expectWorks()) {
+            assertThat(result("sn6")).hasText("SN6:SN7:u");
+        } else {
+            assertStaysEmpty("sn6");
+        }
+        // No check of the UIDL: the expressions are always sent, as the keys
+        // of the listener settings. When the bundle lacks the function the
+        // client compiles the key (#27000, #27023), which a CSP without
+        // unsafe-eval blocks. In warn mode the header is only report-only, so
+        // today this case works with warn, unlike the other cases
+    }
+
+    @Test
+    void snippetsThatRunAsStringsAreNotReported() throws IOException {
+        for (String id : List.of("sn1", "sn3", "sn6")) {
+            run(id);
+        }
+        page.waitForTimeout(1000);
+        for (String name : List.of("UnbundledSnippets", "UnbundledKeyEvent")) {
+            if (USES_FIX || STRING_MODE) {
+                assertNotReported(name);
+            } else {
+                assertReported(name);
+            }
+        }
+    }
+
+    // Helpers
+
+    /** Whether a call that can run without the bundle must work. */
+    private static boolean expectWorks() {
+        return USES_FIX || STRING_MODE;
+    }
+
+    private void definitionCall(String id, String marker, String expected) {
+        run(id);
+        if (expectWorks()) {
+            assertThat(target(id)).hasText(expected);
+        } else {
+            assertStaysNotRun(id);
+        }
+        assertSent(marker, STRING_MODE);
+    }
+
+    private void definitionResult(String id, String marker, String expected) {
+        run(id);
+        if (expectWorks()) {
+            assertThat(result(id)).hasText(expected);
+        } else {
+            assertMissingFunctionError(id);
+        }
+        assertSent(marker, STRING_MODE);
+    }
+
+    private void refusedCall(String id, String marker, String bundledText,
+            String definition) {
+        run(id);
+        if (USES_FIX) {
+            assertThat(target(id)).hasText(bundledText);
+            assertNotReported(definition);
+        } else {
+            assertStaysNotRun(id);
+            assertReported(definition);
+        }
+        assertSent(marker, false);
+    }
+
+    private void run(String id) {
+        page.locator("#" + id + "-run").click();
+        assertThat(page.locator("#status")).hasText("called " + id);
+    }
+
+    private Locator target(String id) {
+        return page.locator("#" + id + "-target");
+    }
+
+    private Locator result(String id) {
+        return page.locator("#" + id + "-result");
+    }
+
+    private void assertStaysNotRun(String id) {
+        page.waitForTimeout(1000);
+        assertThat(target(id)).hasText(NOT_RUN);
+    }
+
+    // The browser reports the missing function to the error handler of the
+    // result
+    private void assertMissingFunctionError(String id) {
+        assertThat(result(id)).hasText(Pattern.compile(
+                "^error: No JavaScript in the bundle for [0-9a-f]+\\."));
+    }
+
+    private void assertStaysEmpty(String id) {
+        page.waitForTimeout(1000);
+        assertThat(result(id)).hasText("");
+    }
+
+    private void assertSent(String marker, boolean expected) {
+        page.waitForTimeout(300);
+        boolean sent = uidl.stream().anyMatch(body -> body.contains(marker));
+        assertEquals(expected, sent, "JavaScript with '" + marker
+                + "' in a UIDL response (" + CSP + ", usesFix " + USES_FIX
+                + ")");
+    }
+
+    private void assertReported(String simpleName) {
+        String line = reportLine(simpleName);
+        assertTrue(line != null, "no '" + NOT_INCLUDED + "' error for "
+                + simpleName + " in " + SERVER_LOG);
+        assertTrue(line.contains("ERROR"), line);
+    }
+
+    private void assertNotReported(String simpleName) {
+        String line = reportLine(simpleName);
+        assertFalse(line != null, "unexpected error: " + line);
+    }
+
+    private static String reportLine(String simpleName) {
+        try {
+            String needle = "com.acme.addon.unbundled." + simpleName
+                    + NOT_INCLUDED;
+            return Files.readAllLines(SERVER_LOG).stream()
+                    .filter(line -> line.contains(needle)).findFirst()
+                    .orElse(null);
+        } catch (IOException e) {
+            throw new AssertionError("can not read " + SERVER_LOG, e);
+        }
+    }
+}

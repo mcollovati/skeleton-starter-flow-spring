@@ -1,4 +1,4 @@
-# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568, #27821, #27814, #27853)
+# Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568, #27821, #27814, #27853, #27884)
 
 This branch is `repro/addon-csp-fallback-layer1` plus two add-on classes
 (`com.acme.addon.UnusedDefinition`, `com.acme.addon.ReflectedJs`), a view and
@@ -1219,6 +1219,166 @@ Not covered: hotswap and the dev loop (for calls, #27821 needs a restart
 when a definition gets a new module; see the README of
 `repro/js-definition-hierarchy-hotswap`), native image, and embedded web
 components.
+
+## Definitions the bundle lacks (vaadin/flow#27884)
+
+vaadin/flow#27884: a `@JsDefinition` without `@JsDefinitionImport` should
+work even when the bundle does not have its JavaScript. With CSP mode `off`
+the call is then sent as a string, the way `executeJs(String)` sends one.
+With `warn` and `strict` the bundle stays required (Legioth on the issue:
+`warn` behaves like `strict`). Snippets, `@DomEvent` filters and
+`@EventData` values have string counterparts, so they should fall back in
+the same way. The first PR, vaadin/flow#27885, covers only calls
+(`JsInvokers`). Snippets come in a later PR. These cases exist only on
+`repro/csp-all`, not on `repro/js-definition-reachability-fallbacks`.
+
+The definitions are in the add-on package `com.acme.addon.unbundled`. The
+view `/string-fallback` (`StringFallbackView`) gets to them only through
+`UnbundledCases`, which it loads by its name. So no route reaches them, and
+the production build leaves them out of the bundle, as for `ReflectedJs`
+above. The `uses-fix` profile names them with `@Uses`, and then the bundle
+has them. Each row of the view has a target, a Run button and a result.
+
+`StringFallbackIT` checks each case. It also reads the UIDL responses, to
+see whether the JavaScript itself was sent, and the server log, for the
+error "declares JavaScript that was not included when creating the
+production bundle".
+
+### Cases
+
+Calls that can run without the bundle (`UnbundledJs`, unless noted):
+
+| Case | What | Expected with `off` |
+|---|---|---|
+| S1 | `@JsExpression` with a string argument with quotes, `</script>`, `${x}` | works, the argument arrives as data |
+| S2 | no arguments | works |
+| S3 | varargs, with values and with no values | works |
+| S4, S4b | `JavaScriptResult<Integer>`, `JavaScriptResult<record>` | the result reaches the server |
+| S5 | `await` in the expression | the result reaches the server |
+| S6 | the expression throws | the error handler gets the message |
+| S7 | method without `@JsExpression` (`prepend`) | works |
+| S8 | `Element` argument, and `null` | works |
+| S9 | `Page.executeJs(Class)` (`UnbundledPageJs`): what is `this` | `null`, the same as for the bundled function |
+| S10 | trailing `//` comment in the expression | works |
+| S11 | two calls in one round trip, then again | works, counts 2 then 4 |
+| S12 | `UnbundledChildJs` extends the bundled `BundledParentJs` | works; the inherited method uses the bundled function, only the new one is sent as a string |
+| S13 | `UnbundledTwinJs`: the same JavaScript as the bundled `BundledTwinJs` | uses the bundled function, in every CSP mode, and nothing is logged |
+| S15 | `import()` of an absolute URL (`UnbundledUrlImportJs`), and S15b the same with `/* @vite-ignore */` | works |
+| S16 | `import()` of a `./` path | fails in the browser, as #27885 documents (only the build resolves such a path) |
+
+Definitions that always need the bundle (the call fails and the error is
+logged, also with `off`):
+
+| Case | What |
+|---|---|
+| N1 | `@JsDefinitionImport` (`UnbundledImportJs`) |
+| N2 | no import itself, but extends N1 (`UnbundledImportChildJs`); a plain method of it fails too |
+| N3 | one method with the internal `@JsWithExecutionContext` (`UnbundledContextJs`); a plain method of it fails too |
+
+Snippets (`UnbundledSnippets`, not in #27885; expected with `off`: works,
+and nothing is logged):
+
+| Case | What |
+|---|---|
+| SN1 | `DomEventFilter` snippet with `setFilterExpression` |
+| SN2 | `DomEventData` snippet with `addEventData` |
+| SN3 | `JsFunction` snippet passed to the bundled `BundledCallerJs` |
+| SN4 | `JsFunction` snippet passed to an unbundled call |
+| SN5 | `JsFunction` snippet with `Element.addJsInitializer` |
+| SN6 | `@DomEvent` filter and `@EventData` (SN7) of an event class that no route reaches (`UnbundledKeyEvent`) |
+
+With `warn` and `strict` every call and snippet that the bundle lacks
+fails, and no JavaScript is sent. With `uses-fix` everything works through
+the bundle, in every CSP mode, and no JavaScript is sent. S15 is the
+exception: `uses-fix` does not name it, see below.
+
+Left out:
+
+- A `@JsStringFallback` interface that the bundle lacks: the build always
+  keeps these interfaces (#27077), so this can not happen.
+- A snippet with `@JsDefinitionImport`: main refuses imports for snippets in
+  every case, so such a snippet does not test the fallback.
+- Development mode: #27885 applies only to production mode. The check of
+  the dev bundle comes in a later PR.
+- A small application whose build reuses the prebuilt Vaadin production
+  bundle (the case that the issue starts from). This becomes possible with
+  the planned build option to skip bundling.
+
+### Steps
+
+Install Flow with the change (see Steps at the top), then:
+
+```
+VAADIN_VERSION=25.5-SNAPSHOT scripts/27884-cases.sh
+```
+
+The script runs `StringFallbackIT` in five combinations: `off`, `warn`,
+`strict`, `uses-fix-off` and `uses-fix-strict`. The logs are in
+`cases-27884/`. One combination by hand:
+
+```
+mvn clean install -DskipTests -Dvaadin.version=25.5-SNAPSHOT [-Puses-fix]
+mvn -Pit[,uses-fix] verify -pl app -Dvaadin.version=25.5-SNAPSHOT \
+    -Dit.test=StringFallbackIT -Dit.csp=off
+```
+
+Delete `app/src/main/bundles` before switching profiles. The build reuses a
+saved bundle that has more functions than it needs, so a bundle from
+another profile can hide a missing function.
+
+The two S15 profiles:
+
+```
+# Fails: Vite can not resolve the absolute URL
+mvn clean package -DskipTests -pl app -Pbundled-url-import -Dvaadin.version=25.5-SNAPSHOT
+# Builds, and S15b works from the bundle under strict
+mvn clean package -DskipTests -pl app -Pbundled-url-import-ignored -Dvaadin.version=25.5-SNAPSHOT
+```
+
+### Results (2026-12-15, vaadin/flow#27885 ef08f69415, production mode)
+
+| Run | Tests | Failures |
+|---|---|---|
+| `off` | 27 | 7: S9, SN1–SN5, snippets not reported |
+| `warn` | 27 | 1: SN6 |
+| `strict` | 27 | 0 |
+| `uses-fix`, `off` | 27 | 0 |
+| `uses-fix`, `strict` | 27 | 0 |
+
+All calls of S1–S16 and N1–N3 behave as expected, except S9.
+
+Findings for #27885:
+
+1. **S9, `this` of a page call.** The bundled function is strict code
+   (a module), so a page call gets `this === null`. Sent as a string, the
+   wrapper is not strict code, so `apply(null)` makes `this` the `window`.
+   A `"use strict";` at the start of the wrapper function would make both
+   the same.
+2. **S15, absolute URLs in `import()`.** The Javadoc of `@JsDefinition`
+   says that a dynamic `import()` in a string must use a URL the browser
+   can load, such as an absolute path. Once a route reaches such a
+   definition, the production build fails:
+   `[UNRESOLVED_IMPORT] Could not resolve '/acme/unbundled-probe.js' in
+   src/main/frontend/generated/vaadin-js-definitions.js` (profile
+   `bundled-url-import`). With `/* @vite-ignore */` before the URL the
+   build passes, and the call works both from the bundle (under `strict`)
+   and as a string (profile `bundled-url-import-ignored`). So the Javadoc
+   could recommend `import(/* @vite-ignore */ '/path')`.
+
+For the snippet PR:
+
+3. **SN1–SN5** fail with `off`, as expected: the browser reports "No
+   JavaScript in the bundle for …", and the server logs the error for
+   `UnbundledSnippets`.
+4. **SN6/SN7, `@DomEvent` filter and `@EventData`, already work with `off`
+   and `warn`.** The server always sends these expressions as the keys of
+   the listener settings. When the bundle lacks the function, the client
+   compiles the key (#27000, #27023). A CSP without `unsafe-eval` blocks
+   that, so `strict` fails, but the `warn` header is only report-only, so
+   `warn` works. That differs from the decision that `warn` behaves like
+   `strict`. With `off` and `warn` the server still logs the error for
+   `UnbundledKeyEvent` ("so using it fails in the browser"), although the
+   case works.
 
 ## Notes
 
