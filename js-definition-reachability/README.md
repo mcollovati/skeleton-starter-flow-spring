@@ -1380,6 +1380,28 @@ For the snippet PR:
    `UnbundledKeyEvent` ("so using it fails in the browser"), although the
    case works.
 
+### Results (2026-12-15, vaadin/flow#27885 a648536def, production mode)
+
+This head has fixes for findings 1 and 2 (fe121fc47e). The commits after it
+(up to 2ce69512f4) change only Javadoc.
+
+| Run | Tests | Failures |
+|---|---|---|
+| `off` | 27 | 6: SN1–SN5, snippets not reported |
+| `warn` | 27 | 1: SN6 |
+| `strict` | 27 | 0 |
+| `uses-fix`, `off` | 27 | 0 |
+| `uses-fix`, `strict` | 27 | 0 |
+
+- **S9 passes.** The string now starts with `"use strict";` before the
+  wrapper function, so a page call gets `this === null`, the same as the
+  bundled function.
+- **The `@JsDefinition` Javadoc** now recommends
+  `import(/* @vite-ignore */ '/path')` for an absolute URL, as S15b does.
+- All calls of S1–S16 and N1–N3 behave as expected.
+- The failures left are the snippet cases (findings 3 and 4), which the
+  later snippet PR covers.
+
 ## Notes
 
 - Calls that run a fallback in place of a string do not go through
