@@ -38,9 +38,13 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions;
  * its JavaScript is in the UIDL response. Definitions with an import or an
  * execution context still fail. The server does not log the "not included"
  * error for the definitions that run as strings.</li>
- * <li>{@code -Dit.csp=warn} or {@code strict}: every call that the bundle
- * lacks fails, no JavaScript is sent, and the error is logged (Legioth: warn
- * behaves like strict).</li>
+ * <li>{@code -Dit.csp=warn} or {@code strict}: getting an implementation of a
+ * definition that the bundle lacks throws an {@code IllegalStateException}
+ * on the server (Legioth: warn behaves like strict, and fail as early as
+ * possible). The view catches it and shows it as the result, so nothing is
+ * sent and the server log has no "not included" error for it. The
+ * {@code @DomEvent}/{@code @EventData} case (SN6) is not part of this: it is
+ * still only logged.</li>
  * <li>{@code -Puses-fix} (any CSP mode): the bundle has everything, every call
  * works through it, and no JavaScript is sent.</li>
  * </ul>
@@ -67,9 +71,30 @@ class StringFallbackIT {
     /** CSP off and the bundle lacks the definitions. */
     private static final boolean STRING_MODE = "off".equals(CSP) && !USES_FIX;
 
+    /** CSP warn or strict and the bundle lacks the definitions. */
+    private static final boolean REFUSED = !"off".equals(CSP) && !USES_FIX;
+
     private static final String NOT_INCLUDED = " declares JavaScript that was"
             + " not included when creating the production bundle";
     private static final String NOT_RUN = "Not run";
+
+    /**
+     * The definition whose implementation each case gets first among those
+     * that the bundle lacks, so the one named by the exception.
+     */
+    private static final Map<String, String> FIRST_MISSING = Map.ofEntries(
+            Map.entry("s9", "UnbundledPageJs"),
+            Map.entry("s12", "UnbundledChildJs"),
+            Map.entry("s15", "UnbundledUrlImportJs"),
+            Map.entry("s15b", "UnbundledUrlImportIgnoredJs"),
+            Map.entry("n1", "UnbundledImportJs"),
+            Map.entry("n2", "UnbundledImportChildJs"),
+            Map.entry("n3", "UnbundledContextJs"),
+            Map.entry("sn1", "UnbundledSnippets"),
+            Map.entry("sn2", "UnbundledSnippets"),
+            // BundledCallerJs is in the bundle, the snippet is not
+            Map.entry("sn3", "UnbundledSnippets"),
+            Map.entry("sn5", "UnbundledSnippets"));
 
     private static Playwright playwright;
     private static Browser browser;
@@ -179,7 +204,7 @@ class StringFallbackIT {
             assertThat(result("s6"))
                     .hasText(Pattern.compile("^error: .*S6:failure x"));
         } else {
-            assertMissingFunctionError("s6");
+            assertThrown("s6");
         }
         assertSent("throw new Error('S6:failure", STRING_MODE);
     }
@@ -190,8 +215,8 @@ class StringFallbackIT {
         if (expectWorks()) {
             assertThat(target("s7")).hasText("S7:prepended");
         } else {
-            // The case empties the target before the call
-            page.waitForTimeout(1000);
+            assertThrown("s7");
+            // The case empties the target before it gets the implementation
             assertThat(target("s7")).hasText("");
         }
         assertSent("this.prepend", STRING_MODE);
@@ -255,7 +280,7 @@ class StringFallbackIT {
         if (off) {
             assertThat(target(id)).hasText(expected);
         } else {
-            assertStaysNotRun(id);
+            assertThrown(id);
         }
         assertSent("'" + expected.substring(0, expected.indexOf(':') + 1)
                 + "' + module", off);
@@ -268,8 +293,10 @@ class StringFallbackIT {
         run("s16");
         if (USES_FIX) {
             assertThat(target("s16")).hasText("S16:loaded");
-        } else {
+        } else if (STRING_MODE) {
             assertStaysNotRun("s16");
+        } else {
+            assertThrown("s16");
         }
         assertSent("'S16:loaded'", STRING_MODE);
     }
@@ -278,15 +305,15 @@ class StringFallbackIT {
     void definitionsThatRunAsStringsAreNotReported() throws IOException {
         for (String id : List.of("s1", "s9", "s12")) {
             run(id);
+            if (!expectWorks()) {
+                assertThrown(id);
+            }
         }
         page.waitForTimeout(1000);
+        // Run as strings, from the bundle, or thrown: never logged
         for (String name : List.of("UnbundledJs", "UnbundledPageJs",
                 "UnbundledChildJs")) {
-            if (USES_FIX || STRING_MODE) {
-                assertNotReported(name);
-            } else {
-                assertReported(name);
-            }
+            assertNotReported(name);
         }
     }
 
@@ -312,12 +339,16 @@ class StringFallbackIT {
     @Test
     void sn1_filterSnippet() {
         run("sn1");
-        target("sn1").press("y");
-        target("sn1").press("x");
-        if (expectWorks()) {
-            assertThat(result("sn1")).hasText("SN1:keydown");
+        if (REFUSED) {
+            assertThrown("sn1");
         } else {
-            assertStaysEmpty("sn1");
+            target("sn1").press("y");
+            target("sn1").press("x");
+            if (expectWorks()) {
+                assertThat(result("sn1")).hasText("SN1:keydown");
+            } else {
+                assertStaysEmpty("sn1");
+            }
         }
         assertSent("return event.key === $0", STRING_MODE);
     }
@@ -325,11 +356,15 @@ class StringFallbackIT {
     @Test
     void sn2_eventDataSnippet() {
         run("sn2");
-        target("sn2").press("k");
-        if (expectWorks()) {
-            assertThat(result("sn2")).hasText("SN2:k:data");
+        if (REFUSED) {
+            assertThrown("sn2");
         } else {
-            assertStaysEmpty("sn2");
+            target("sn2").press("k");
+            if (expectWorks()) {
+                assertThat(result("sn2")).hasText("SN2:k:data");
+            } else {
+                assertStaysEmpty("sn2");
+            }
         }
         assertSent("'SN2:' + event.key", STRING_MODE);
     }
@@ -372,6 +407,15 @@ class StringFallbackIT {
             run(id);
         }
         page.waitForTimeout(1000);
+        if (REFUSED) {
+            // The snippets throw, while @DomEvent/@EventData are still only
+            // logged (out of scope for vaadin/flow#27885)
+            assertThrown("sn1");
+            assertThrown("sn3");
+            assertNotReported("UnbundledSnippets");
+            assertReported("UnbundledKeyEvent");
+            return;
+        }
         for (String name : List.of("UnbundledSnippets", "UnbundledKeyEvent")) {
             if (USES_FIX || STRING_MODE) {
                 assertNotReported(name);
@@ -392,7 +436,11 @@ class StringFallbackIT {
         run(id);
         if (expectWorks()) {
             assertThat(target(id)).hasText(expected);
+        } else if (REFUSED) {
+            assertThrown(id);
+            assertStaysNotRun(id);
         } else {
+            // Snippets with off: not covered by vaadin/flow#27885 yet
             assertStaysNotRun(id);
         }
         assertSent(marker, STRING_MODE);
@@ -403,7 +451,7 @@ class StringFallbackIT {
         if (expectWorks()) {
             assertThat(result(id)).hasText(expected);
         } else {
-            assertMissingFunctionError(id);
+            assertThrown(id);
         }
         assertSent(marker, STRING_MODE);
     }
@@ -414,16 +462,27 @@ class StringFallbackIT {
         if (USES_FIX) {
             assertThat(target(id)).hasText(bundledText);
             assertNotReported(definition);
+        } else if (REFUSED) {
+            assertThrown(id);
+            assertStaysNotRun(id);
+            assertNotReported(definition);
         } else {
+            // off: sent as usual, logged, and fails in the browser
             assertStaysNotRun(id);
             assertReported(definition);
         }
         assertSent(marker, false);
     }
 
+    /**
+     * Clicks Run. The case either calls the JavaScript, or fails on the
+     * server before it calls anything, and the view shows the exception.
+     */
     private void run(String id) {
         page.locator("#" + id + "-run").click();
-        assertThat(page.locator("#status")).hasText("called " + id);
+        assertThat(page.locator("#status:text-is('called " + id + "'), #"
+                + id + "-result:text-matches('^failed: ')").first())
+                .isVisible();
     }
 
     private Locator target(String id) {
@@ -439,11 +498,18 @@ class StringFallbackIT {
         assertThat(target(id)).hasText(NOT_RUN);
     }
 
-    // The browser reports the missing function to the error handler of the
-    // result
-    private void assertMissingFunctionError(String id) {
+    /**
+     * Getting the implementation threw on the server (vaadin/flow#27885),
+     * naming the definition that the bundle lacks.
+     */
+    private void assertThrown(String id) {
+        String name = FIRST_MISSING.getOrDefault(id, "UnbundledJs");
+        // Playwright runs the pattern as a JavaScript regular expression,
+        // which has no \Q...\E, so no Pattern.quote
         assertThat(result(id)).hasText(Pattern.compile(
-                "^error: No JavaScript in the bundle for [0-9a-f]+\\."));
+                ("^failed: java.lang.IllegalStateException: "
+                        + "com.acme.addon.unbundled." + name + NOT_INCLUDED)
+                        .replace(".", "\\.")));
     }
 
     private void assertStaysEmpty(String id) {
