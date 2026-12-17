@@ -1288,7 +1288,12 @@ and nothing is logged):
 | SN6 | `@DomEvent` filter and `@EventData` (SN7) of an event class that no route reaches (`UnbundledKeyEvent`) |
 
 With `warn` and `strict` every call and snippet that the bundle lacks
-fails, and no JavaScript is sent. With `uses-fix` everything works through
+fails, and no JavaScript is sent. Since vaadin/flow#27885 eae0306412 it
+fails on the server: getting the implementation (`Element.executeJs(Class)`,
+`Page.executeJs(Class)`, `JsSnippets.of`) throws an `IllegalStateException`
+that names the definition, and the view shows it as the result. SN6 is not
+part of this: `@DomEvent` and `@EventData` are still only logged. With
+`uses-fix` everything works through
 the bundle, in every CSP mode, and no JavaScript is sent. S15 is the
 exception: `uses-fix` does not name it, see below.
 
@@ -1401,6 +1406,39 @@ This head has fixes for findings 1 and 2 (fe121fc47e). The commits after it
 - All calls of S1–S16 and N1–N3 behave as expected.
 - The failures left are the snippet cases (findings 3 and 4), which the
   later snippet PR covers.
+
+### Results (2026-12-17, vaadin/flow#27885 6ed17a362a, production mode)
+
+As agreed on the issue (comment 7799378063), this head throws in `warn` and
+`strict` when the bundle lacks a definition (eae0306412). The next commit,
+bafad7e11c, only renames the checks (`lacksJsFunctions`), so these results
+apply to it too. `StringFallbackIT` now expects the exception in these modes.
+
+| Run | Tests | Failures |
+|---|---|---|
+| `off` | 27 | 6: SN1–SN5, snippets not reported |
+| `warn` | 27 | 1: SN6 |
+| `strict` | 27 | 0 |
+| `uses-fix`, `off` | 27 | 0 |
+| `uses-fix`, `strict` | 27 | 0 |
+
+- **`warn` and `strict` throw on the server.** For S1–S12, S15, S15b, S16,
+  N1–N3 and SN1–SN5, getting the implementation throws
+  `IllegalStateException: com.acme.addon.unbundled.<Definition> declares
+  JavaScript that was not included when creating the production bundle, so
+  using it fails. … add a @Uses(<Definition>.class) …`. Nothing is sent to
+  the browser, and the server log has no error for these definitions,
+  because the view catches the exception.
+- **It throws every time**, not only for the first implementation of a
+  definition (S11 and the "not reported" tests get the same definition more
+  than once).
+- **SN3 names `UnbundledSnippets`**: `BundledCallerJs` is in the bundle and
+  does not throw.
+- **S13 works in every mode**: the bundle has a function with the same
+  JavaScript.
+- **SN6 is unchanged**: `UnbundledKeyEvent` is only logged. It works with
+  `warn` and fails in the browser with `strict` (out of scope, finding 4).
+- `off` and `uses-fix` are unchanged.
 
 ## Notes
 
