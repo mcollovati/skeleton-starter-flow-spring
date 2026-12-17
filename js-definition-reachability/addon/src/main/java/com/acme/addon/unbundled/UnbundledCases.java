@@ -101,7 +101,46 @@ public final class UnbundledCases {
         cases.put("sn5", (target, result) -> target
                 .addJsInitializer(snippets().initializer("initialized")));
         cases.put("sn6", (target, result) -> addKeyListener(target, result));
+        cases.put("sn8", (target, result) -> {
+            try {
+                StaticSnippetHolder.apply(target, "in-request");
+            } catch (Throwable error) {
+                // Errors too: an exception in a static initializer becomes
+                // an ExceptionInInitializerError, later NoClassDefFoundError
+                result.accept("thrown: " + describe(error));
+            }
+        });
+        cases.put("sn9", (target, result) -> {
+            initializeOutsideRequest(StaticSnippetHolderOutsideRequest.class
+                    .getName());
+            StaticSnippetHolderOutsideRequest.apply(target, "outside");
+        });
         return cases;
+    }
+
+    private static String describe(Throwable error) {
+        Throwable cause = error.getCause();
+        return error.getClass().getSimpleName() + " / cause: "
+                + (cause == null ? "none" : cause.toString());
+    }
+
+    // Initializes the class in a new thread, which has no current
+    // VaadinService
+    private static void initializeOutsideRequest(String className) {
+        Thread thread = new Thread(() -> {
+            try {
+                Class.forName(className, true,
+                        UnbundledCases.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        thread.start();
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static UnbundledJs js(Element target) {

@@ -10,7 +10,10 @@ import com.acme.addon.unbundled.UnbundledImportJs;
 import com.acme.addon.unbundled.UnbundledJs;
 import com.acme.addon.unbundled.UnbundledKeyEvent;
 import com.acme.addon.unbundled.UnbundledPageJs;
+import com.acme.addon.unbundled.StaticSnippetHolder;
+import com.acme.addon.unbundled.StaticSnippetHolderOutsideRequest;
 import com.acme.addon.unbundled.UnbundledSnippets;
+import com.acme.addon.unbundled.UnbundledStaticSnippets;
 import com.acme.addon.unbundled.UnbundledTwinJs;
 
 import com.vaadin.flow.component.dependency.Uses;
@@ -38,5 +41,8 @@ import com.vaadin.flow.router.Route;
 @Uses(UnbundledContextJs.class)
 @Uses(UnbundledSnippets.class)
 @Uses(UnbundledKeyEvent.class)
+@Uses(UnbundledStaticSnippets.class)
+@Uses(StaticSnippetHolder.class)
+@Uses(StaticSnippetHolderOutsideRequest.class)
 public class UsesFixView extends Div {
 }

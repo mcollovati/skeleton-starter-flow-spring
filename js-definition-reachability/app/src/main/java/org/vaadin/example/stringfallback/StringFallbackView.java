@@ -72,6 +72,8 @@ public class StringFallbackView extends Div {
         ROWS.put("sn4", "SN4 JsFunction snippet to an unbundled call");
         ROWS.put("sn5", "SN5 addJsInitializer(JsFunction)");
         ROWS.put("sn6", "SN6/SN7 @DomEvent filter and @EventData (press u)");
+        ROWS.put("sn8", "SN8 snippet in a static field (run twice)");
+        ROWS.put("sn9", "SN9 snippet in a static field, class initialized outside a request");
     }
 
     public StringFallbackView() {

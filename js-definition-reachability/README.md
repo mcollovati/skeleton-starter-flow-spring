@@ -1286,6 +1286,8 @@ and nothing is logged):
 | SN4 | `JsFunction` snippet passed to an unbundled call |
 | SN5 | `JsFunction` snippet with `Element.addJsInitializer` |
 | SN6 | `@DomEvent` filter and `@EventData` (SN7) of an event class that no route reaches (`UnbundledKeyEvent`) |
+| SN8 | `JsSnippets.of` in a static field (`StaticSnippetHolder`), the pattern of the `DomEventData` Javadoc. The class is first initialized during a request. Run twice |
+| SN9 | The same (`StaticSnippetHolderOutsideRequest`), but the class is first initialized in a thread with no current `VaadinService` |
 
 With `warn` and `strict` every call and snippet that the bundle lacks
 fails, and no JavaScript is sent. Since vaadin/flow#27885 eae0306412 it
@@ -1439,6 +1441,41 @@ apply to it too. `StringFallbackIT` now expects the exception in these modes.
 - **SN6 is unchanged**: `UnbundledKeyEvent` is only logged. It works with
   `warn` and fails in the browser with `strict` (out of scope, finding 4).
 - `off` and `uses-fix` are unchanged.
+
+### Snippets in static fields (2026-12-17, vaadin/flow#27885 6ed17a362a)
+
+SN8 and SN9 check what happens today with `warn` and `strict`, so they pass
+there. With `off` they expect the final design, like the other snippet
+cases, so they fail until the snippet PR. With `uses-fix` both work.
+
+| Run | Tests | Failures |
+|---|---|---|
+| `off` | 29 | 8: SN1–SN5, SN8, SN9, snippets not reported |
+| `warn` | 29 | 1: SN6 |
+| `strict` | 29 | 0 |
+| `uses-fix`, `off` | 29 | 0 |
+| `uses-fix`, `strict` | 29 | 0 |
+
+5. **SN8: the exception happens in a static initializer.** `JsSnippets.of`
+   throws inside the class initialization, so the first use gets an
+   `ExceptionInInitializerError` (an `Error`), with the
+   `IllegalStateException` only as its cause. Every later use of the class
+   gets `NoClassDefFoundError: … ExceptionInInitializerError: Exception
+   java.lang.IllegalStateException: com.acme.addon.unbundled.UnbundledStaticSnippets
+   declares JavaScript that was not included …`, until the server restarts.
+   The message is kept, but two causes deep, and the whole holder class can
+   no longer be used.
+6. **SN9: no check outside a request.** When the class is first initialized
+   in a thread with no current `VaadinService`, `JsSnippets.of` checks
+   nothing: no exception, no log, and the call fails in the browser. When
+   a class is initialized is not under the control of the developer.
+
+Both point to checking snippets when they are used (when a snippet method
+returns, or when the snippet is passed to an `Element` API), which always
+happens during a request, rather than in `JsSnippets.of`. Invokers do not
+have this problem: `Element.executeJs(Class)` and `Page.executeJs(Class)`
+need an element or a page, so they are used during a request or in
+`UI.access`.
 
 ## Notes
 

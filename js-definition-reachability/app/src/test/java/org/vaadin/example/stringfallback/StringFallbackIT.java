@@ -402,6 +402,47 @@ class StringFallbackIT {
     }
 
     @Test
+    void sn8_staticFieldSnippet() {
+        // A snippet kept in a static field, the pattern that the
+        // DomEventData Javadoc shows
+        run("sn8");
+        if (expectWorks()) {
+            assertThat(target("sn8")).hasText("SN8:in-request");
+        } else {
+            // Documents what happens: JsSnippets.of throws inside the static
+            // initializer, so the first use gets an Error with the message
+            // only as its cause...
+            assertThat(result("sn8")).hasText(Pattern.compile(
+                    "^thrown: ExceptionInInitializerError / cause: "
+                            + "java\\.lang\\.IllegalStateException: com\\.acme"
+                            + "\\.addon\\.unbundled\\.UnbundledStaticSnippets"
+                            + " declares"));
+            // ...and every later use of the class fails, for the whole JVM
+            run("sn8");
+            assertThat(result("sn8"))
+                    .hasText(Pattern.compile("^thrown: NoClassDefFoundError"));
+            System.out.println("SN8 second run: "
+                    + result("sn8").textContent());
+            assertStaysNotRun("sn8");
+        }
+    }
+
+    @Test
+    void sn9_staticFieldSnippetInitializedOutsideRequest() throws IOException {
+        run("sn9");
+        if (expectWorks()) {
+            assertThat(target("sn9")).hasText("SN8:outside");
+        } else {
+            // Documents what happens: without a current VaadinService while
+            // the class is initialized, JsSnippets.of checks nothing. No
+            // exception, no log, and the call fails in the browser
+            assertStaysNotRun("sn9");
+            assertThat(result("sn9")).hasText("");
+            assertNotReported("UnbundledStaticSnippets");
+        }
+    }
+
+    @Test
     void snippetsThatRunAsStringsAreNotReported() throws IOException {
         for (String id : List.of("sn1", "sn3", "sn6")) {
             run(id);
