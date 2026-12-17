@@ -1274,6 +1274,7 @@ logged, also with `off`):
 | N1 | `@JsDefinitionImport` (`UnbundledImportJs`) |
 | N2 | no import itself, but extends N1 (`UnbundledImportChildJs`); a plain method of it fails too |
 | N3 | one method with the internal `@JsWithExecutionContext` (`UnbundledContextJs`); a plain method of it fails too |
+| R1 | `@JsExpression(requiresBundle = true)` (`UnbundledRequiresBundleJs`, vaadin/flow#27889). Only in the add-on and app profile `requires-bundle`, as only Flow with that change has the attribute. Not with `uses-fix` |
 
 Snippets (`UnbundledSnippets`, not in #27885; expected with `off`: works,
 and nothing is logged):
@@ -1309,10 +1310,17 @@ Left out:
 - A snippet with `@JsDefinitionImport`: main refuses imports for snippets in
   every case, so such a snippet does not test the fallback.
 - Development mode: #27885 applies only to production mode. The check of
-  the dev bundle comes in a later PR.
+  the dev bundle (vaadin/flow#27889) is tested in
+  [`js-definition-no-bundle`](../js-definition-no-bundle/README.md).
 - A small application whose build reuses the prebuilt Vaadin production
-  bundle (the case that the issue starts from). This becomes possible with
-  the planned build option to skip bundling.
+  bundle (the case that the issue starts from): see
+  [`js-definition-no-bundle`](../js-definition-no-bundle/README.md).
+- S16 and an `import()` of an npm package name with vaadin/flow#27889: the
+  build keeps such a method on the bundle only when a route reaches it. The
+  server does not parse expressions, so when the bundle lacks it, it is
+  still sent as a string with `off` and fails in the browser, as S16 shows.
+  The build side is tested in `js-definition-no-bundle` (`needs-*`
+  profiles).
 
 ### Steps
 
@@ -1323,7 +1331,9 @@ VAADIN_VERSION=25.5-SNAPSHOT scripts/27884-cases.sh
 ```
 
 The script runs `StringFallbackIT` in five combinations: `off`, `warn`,
-`strict`, `uses-fix-off` and `uses-fix-strict`. The logs are in
+`strict`, `uses-fix-off` and `uses-fix-strict`. With vaadin/flow#27889 also
+run `requires-bundle-off` and `requires-bundle-strict` (R1), which are not
+in the default runs. The logs are in
 `cases-27884/`. One combination by hand:
 
 ```
@@ -1509,6 +1519,32 @@ that behavior.
   application bug. The IT does not check it.
 - `off` and `uses-fix` are unchanged. The `warn` and `strict` numbers are
   from a second run after removing a key-press check from SN1.
+
+### Results (2026-12-17, vaadin/flow#27889 792d236463, production mode)
+
+The prototype of the remaining plan steps, merged with main after #27885:
+
+```
+off                     Tests run: 30, Failures: 0, Skipped: 1
+warn                    Tests run: 30, Failures: 1, Skipped: 1
+strict                  Tests run: 30, Failures: 0, Skipped: 1
+uses-fix-off            Tests run: 30, Failures: 0, Skipped: 1
+uses-fix-strict         Tests run: 30, Failures: 0, Skipped: 1
+requires-bundle-off     Tests run: 30, Failures: 0, Skipped: 0
+requires-bundle-strict  Tests run: 30, Failures: 0, Skipped: 0
+```
+
+(The skipped test is R1, which runs only with `requires-bundle`.)
+
+- `off`: the snippet cases SN1-SN5, SN8 and SN9 now work as strings and are
+  not reported, like the invokers. On #27885 alone they failed.
+- R1 (`requiresBundle`) behaves like N1: with `off` it is not sent and the
+  error is logged, with `strict` it throws.
+- `warn`: SN6 only, as on #27885. The `@DomEvent` filter and `@EventData` of
+  an unreached event class are sent as plain expressions. The CSP header of
+  `warn` is report-only, so they run, while invokers and snippets throw in
+  `warn`. Open question for the annotations: they cannot throw where they
+  are used, like snippets do.
 
 ## Notes
 

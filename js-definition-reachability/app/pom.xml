@@ -23,6 +23,8 @@
         <!-- Set to true on the command line when the tests run against
              development mode: the tests of the production build are skipped -->
         <it.devMode>false</it.devMode>
+        <!-- Set to true by the requires-bundle profile -->
+        <it.requiresBundle>false</it.requiresBundle>
     </properties>
 
     <dependencies>
@@ -178,6 +180,7 @@
                                 <it.moduleInvokers>${it.moduleInvokers}</it.moduleInvokers>
                                 <it.devMode>${it.devMode}</it.devMode>
                                 <it.csp>${it.csp}</it.csp>
+                                <it.requiresBundle>${it.requiresBundle}</it.requiresBundle>
                             </systemPropertyVariables>
                         </configuration>
                     </plugin>
@@ -360,6 +363,16 @@
             <id>missing-package</id>
             <properties>
                 <extra.cases>missing-package</extra.cases>
+            </properties>
+        </profile>
+
+        <!-- R1 (vaadin/flow#27889): a method with
+             @JsExpression(requiresBundle = true) that the bundle lacks.
+             Install the add-on with the same profile -->
+        <profile>
+            <id>requires-bundle</id>
+            <properties>
+                <it.requiresBundle>true</it.requiresBundle>
             </properties>
         </profile>
 

@@ -115,7 +115,22 @@ public final class UnbundledCases {
                     .getName());
             StaticSnippetHolderOutsideRequest.apply(target, "outside");
         });
+        addProfileCases(cases);
         return cases;
+    }
+
+    // The cases of the profile requires-bundle (vaadin/flow#27889), when the
+    // add-on was built with it
+    private static void addProfileCases(
+            Map<String, BiConsumer<Element, Consumer<String>>> cases) {
+        try {
+            Class.forName("com.acme.addon.unbundled.RequiresBundleCases")
+                    .getMethod("addTo", Map.class).invoke(null, cases);
+        } catch (ClassNotFoundException e) {
+            // Built without the profile
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String describe(Throwable error) {

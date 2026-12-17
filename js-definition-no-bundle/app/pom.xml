@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>js-definition-no-bundle</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>no-bundle-app</artifactId>
+    <name>Application with no JavaScript of its own</name>
+    <packaging>jar</packaging>
+
+    <properties>
+        <!-- Set by the needs-* profiles: adds src/${extra.cases}/java to the
+             build. "none" does not exist -->
+        <extra.cases>none</extra.cases>
+        <!-- The seed profile sets it to test, so that a bundle built with it
+             has none of the add-on's JavaScript -->
+        <addon.scope>compile</addon.scope>
+        <it.seed>false</it.seed>
+        <!-- Read by NoBundleIT, set by scripts/no-bundle-cases.sh -->
+        <it.csp>off</it.csp>
+        <it.devMode>false</it.devMode>
+        <it.strings>false</it.strings>
+        <it.port>8080</it.port>
+        <!-- Run the application in production mode for the tests. The
+             development profile sets it to false -->
+        <it.productionMode>true</it.productionMode>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>plain-addon</artifactId>
+            <!-- test with the seed profile -->
+            <scope>${addon.scope}</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-dev</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.64.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <defaultGoal>spring-boot:run</defaultGoal>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-extra-cases</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>add-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>src/${extra.cases}/java</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- The production build. Without it the application runs in
+             development mode. Add -Dvaadin.reuse.production.bundle=true to
+             build without a bundle (vaadin/flow#27889) -->
+        <profile>
+            <id>production</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>flow-maven-plugin</artifactId>
+                        <version>${flow.version}</version>
+                        <dependencies>
+                            <!-- The pre-compiled production bundle, which
+                                 vaadin-maven-plugin has as a dependency -->
+                            <dependency>
+                                <groupId>com.vaadin</groupId>
+                                <artifactId>vaadin-prod-bundle</artifactId>
+                                <version>${vaadin.version}</version>
+                            </dependency>
+                        </dependencies>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>build-frontend</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Runs the application in development mode for the tests -->
+        <profile>
+            <id>development</id>
+            <properties>
+                <it.productionMode>false</it.productionMode>
+                <it.devMode>true</it.devMode>
+            </properties>
+        </profile>
+
+        <profile>
+            <id>it</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>start-spring-boot</id>
+                                <phase>pre-integration-test</phase>
+                                <goals>
+                                    <goal>start</goal>
+                                </goals>
+                                <configuration>
+                                    <systemPropertyVariables>
+                                        <vaadin.productionMode>${it.productionMode}</vaadin.productionMode>
+                                        <vaadin.launch-browser>false</vaadin.launch-browser>
+                                    </systemPropertyVariables>
+                                    <arguments>
+                                        <argument>--server.port=${it.port}</argument>
+                                        <argument>--vaadin.contentSecurityPolicy=${it.csp}</argument>
+                                        <argument>--logging.file.name=${project.build.directory}/server.log</argument>
+                                    </arguments>
+                                    <!-- A dev bundle build takes a while -->
+                                    <wait>1000</wait>
+                                    <maxAttempts>300</maxAttempts>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>stop-spring-boot</id>
+                                <phase>post-integration-test</phase>
+                                <goals>
+                                    <goal>stop</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <trimStackTrace>false</trimStackTrace>
+                            <systemPropertyVariables>
+                                <it.baseUrl>http://localhost:${it.port}</it.baseUrl>
+                                <it.serverLog>${project.build.directory}/server.log</it.serverLog>
+                                <it.csp>${it.csp}</it.csp>
+                                <it.devMode>${it.devMode}</it.devMode>
+                                <it.strings>${it.strings}</it.strings>
+                                <it.extraCases>${extra.cases}</it.extraCases>
+                                <it.seed>${it.seed}</it.seed>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Builds the application without the add-on: NoBundleView is left
+             out and SeedView (src/seed) takes its route. A bundle built with
+             it is made by this Flow but lacks the add-on's JavaScript, so a
+             later build or run without the profile can reuse it. Used by the
+             *-project-* runs of scripts/no-bundle-cases.sh -->
+        <profile>
+            <id>seed</id>
+            <properties>
+                <extra.cases>seed</extra.cases>
+                <addon.scope>test</addon.scope>
+                <it.seed>true</it.seed>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/NoBundleView.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Routes that need a bundle, to check that a build with
+             -Dvaadin.reuse.production.bundle=true fails on them. Each adds
+             src/<id>/java -->
+        <!-- A definition with @JsDefinitionImport -->
+        <profile>
+            <id>needs-import</id>
+            <properties>
+                <extra.cases>needs-import</extra.cases>
+            </properties>
+        </profile>
+        <!-- A dynamic import() of an npm package name, which the build keeps
+             on the bundle by itself -->
+        <profile>
+            <id>needs-package-import</id>
+            <properties>
+                <extra.cases>needs-package-import</extra.cases>
+            </properties>
+        </profile>
+        <!-- @JsExpression(requiresBundle = true) -->
+        <profile>
+            <id>needs-requires-bundle</id>
+            <properties>
+                <extra.cases>needs-requires-bundle</extra.cases>
+            </properties>
+        </profile>
+        <!-- A dynamic import() of a ./ path, which the build keeps on the
+             bundle by itself -->
+        <profile>
+            <id>needs-relative-import</id>
+            <properties>
+                <extra.cases>needs-relative-import</extra.cases>
+            </properties>
+        </profile>
+    </profiles>
+</project>

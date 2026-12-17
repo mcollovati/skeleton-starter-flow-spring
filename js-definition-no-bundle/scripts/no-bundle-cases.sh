@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+#
+# Runs the scenarios of vaadin/flow#27884 for an application whose only
+# JavaScript comes from add-on definitions that need no bundle (see
+# README.md):
+#
+#   dev-off          development mode, CSP off: no dev bundle build, the
+#                    JavaScript is sent as strings
+#   dev-strict       development mode, CSP strict: a dev bundle is built and
+#                    has the functions
+#   dev-project-off  development mode, CSP off, with a dev bundle that a seed
+#                    run (-Pseed, without the add-on) made with this Flow: no
+#                    new build, the JavaScript is sent as strings
+#   prod-off         production build, CSP off: a bundle is built
+#   prod-strict      the same, CSP strict
+#   reuse-off        built with vaadin.reuse.production.bundle, CSP off: no
+#                    bundle build, the JavaScript is sent as strings
+#   reuse-project-off  the same, but the build reuses a bundle of the
+#                    project that a seed build (-Pseed, without the add-on)
+#                    made with this Flow. Needed while the pre-compiled
+#                    bundle has a client older than this Flow
+#   reuse-warn       the same build, CSP warn: the application must not start
+#   reuse-strict     the same build, CSP strict: the application must not start
+#   reuse-force      vaadin.reuse.production.bundle with
+#                    vaadin.force.production.build: the build must fail
+#   reuse-needs-import, reuse-needs-requires-bundle,
+#   reuse-needs-relative-import, reuse-needs-package-import
+#                    vaadin.reuse.production.bundle with a route that needs a
+#                    bundle (profile of the same name without "reuse-"): the
+#                    build must fail
+#   needs-import, needs-requires-bundle, needs-relative-import,
+#   needs-package-import
+#                    the same routes in a default production build: the build
+#                    must pass, so the failures above come from the setting
+#
+# Install Flow with the change first (see README.md). Then, from the project
+# root:
+#
+#   scripts/no-bundle-cases.sh                 # all runs
+#   scripts/no-bundle-cases.sh dev-off reuse-off
+#   VAADIN_VERSION=25.5-SNAPSHOT scripts/no-bundle-cases.sh
+#
+# FLOW_VERSION sets Flow apart from the platform, for example Flow with the
+# change on a released platform, whose components and pre-compiled bundles
+# match each other (nightly snapshots of them often do not):
+#
+#   VAADIN_VERSION=25.4.0-rc5 FLOW_VERSION=25.5-SNAPSHOT scripts/no-bundle-cases.sh
+#
+# Uses only Maven and java. Set MVN to use another Maven, and MAVEN_ARGS
+# (Maven 3.9+) for extra flags, for example a private local repository:
+#
+#   MAVEN_ARGS="-Dmaven.repo.local=/tmp/m2 -Dmaven.repo.local.tail=$HOME/.m2" \
+#       scripts/no-bundle-cases.sh
+#
+# The Maven output and server log of each run are in cases-no-bundle/ (git
+# ignores it). The application runs on port 8080, which must be free.
+
+set -u
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT" || exit 2
+
+MVN=${MVN:-mvn}
+LOGS="$ROOT/cases-no-bundle"
+VERSION_ARG=()
+if [ -n "${VAADIN_VERSION:-}" ]; then
+    VERSION_ARG=("-Dvaadin.version=$VAADIN_VERSION")
+fi
+if [ -n "${FLOW_VERSION:-}" ]; then
+    VERSION_ARG+=("-Dflow.version=$FLOW_VERSION")
+fi
+REUSE=-Dvaadin.reuse.production.bundle=true
+FORCE=-Dvaadin.force.production.build=true
+JAR=app/target/no-bundle-app-1.0-SNAPSHOT.jar
+
+ALL_RUNS=(dev-off dev-strict dev-project-off prod-off prod-strict reuse-off
+    reuse-project-off reuse-warn
+    reuse-strict reuse-force reuse-needs-import reuse-needs-requires-bundle
+    reuse-needs-relative-import reuse-needs-package-import needs-import
+    needs-requires-bundle needs-relative-import needs-package-import)
+RUNS=("$@")
+if [ ${#RUNS[@]} -eq 0 ]; then
+    RUNS=("${ALL_RUNS[@]}")
+fi
+
+mkdir -p "$LOGS"
+BUILT=-none-
+declare -A RESULT
+
+# Removes what a build or a development mode run leaves in the project, so
+# that no run reuses a bundle of another one
+clean_frontend() {
+    rm -rf app/src/main/bundles app/src/main/dev-bundle app/target/dev-bundle \
+        app/src/main/frontend \
+        app/node_modules app/package.json app/package-lock.json \
+        app/pnpm-lock.yaml app/tsconfig.json app/types.d.ts \
+        app/vite.config.ts app/vite.generated.ts
+}
+
+# Builds the add-on and the application. $1 is a name for the build, the
+# rest are Maven arguments. Returns the Maven exit code
+build() {
+    local name=$1
+    shift
+    if [ "$BUILT" = "$name" ]; then
+        return 0
+    fi
+    echo "== build $name"
+    # KEEP_BUNDLES=1 keeps a bundle that a seed run saved
+    [ "${KEEP_BUNDLES:-}" = 1 ] || clean_frontend
+    BUILT=-none-
+    $MVN -B clean install -DskipTests "${VERSION_ARG[@]}" "$@" \
+        >"$LOGS/build-$name.log" 2>&1
+    local status=$?
+    [ $status -eq 0 ] && BUILT=$name
+    return $status
+}
+
+# What the build log says about the bundle
+bundle_line() {
+    grep -hoE "A [a-z_ ]+ mode bundle build is (not )?needed|Frontend build requested\.|reuse the existing one with 'reuseProductionBundle'|can not both be set" \
+        "$@" 2>/dev/null | sort -u | paste -sd ';' -
+}
+
+# Runs NoBundleIT. $1 run name, $2 CSP mode, $3 strings expected, rest extra
+# Maven arguments
+run_it() {
+    local run=$1 csp=$2 strings=$3
+    shift 3
+    rm -f app/target/server.log
+    $MVN -B verify -pl app -Pit "${VERSION_ARG[@]}" -Dit.test=NoBundleIT \
+        -Dit.csp="$csp" -Dit.strings="$strings" "$@" \
+        >"$LOGS/$run.log" 2>&1
+    cp app/target/server.log "$LOGS/$run-server.log" 2>/dev/null
+    local tests
+    tests=$(grep -E "^\[(ERROR|WARNING|INFO)\] Tests run:" "$LOGS/$run.log" \
+        | tail -1 | sed 's/^\[[A-Z]*\] //')
+    grep -E "^\[ERROR\]   NoBundleIT\." "$LOGS/$run.log" \
+        | sed 's/^\[ERROR\]   NoBundleIT\./   failed: /; s/:[0-9].*//' | sort -u
+    RESULT[$run]="${tests:-no tests run, see $LOGS/$run.log}"
+}
+
+# Starts the jar with a CSP mode and expects it to refuse to start
+expect_refused() {
+    local run=$1 csp=$2
+    timeout 120 java -Dvaadin.launch-browser=false -jar "$JAR" \
+        --server.port=8080 --vaadin.contentSecurityPolicy="$csp" \
+        >"$LOGS/$run-server.log" 2>&1 &
+    local pid=$!
+    local refused=
+    for _ in $(seq 1 120); do
+        if ! kill -0 $pid 2>/dev/null; then
+            break
+        fi
+        if grep -q "Started Application" "$LOGS/$run-server.log"; then
+            break
+        fi
+        sleep 1
+    done
+    if grep -q "was built with 'vaadin.reuse.production.bundle'" \
+        "$LOGS/$run-server.log"; then
+        refused=yes
+    fi
+    kill $pid 2>/dev/null
+    wait $pid 2>/dev/null
+    if [ -n "$refused" ]; then
+        RESULT[$run]="OK: refused to start"
+    elif grep -q "Started Application" "$LOGS/$run-server.log"; then
+        RESULT[$run]="FAILED: started"
+    else
+        RESULT[$run]="FAILED: no refusal message, see $LOGS/$run-server.log"
+    fi
+}
+
+for run in "${RUNS[@]}"; do
+    echo "== $run"
+    case $run in
+        dev-off | dev-strict)
+            csp=${run#dev-}
+            build dev || { RESULT[$run]="build failed"; continue; }
+            clean_frontend
+            if [ "$csp" = off ]; then strings=true; else strings=false; fi
+            run_it "$run" "$csp" "$strings" -Pdevelopment
+            bundle=$(bundle_line "$LOGS/$run-server.log")
+            [ -d app/target/dev-bundle ] && bundle="$bundle; dev bundle written"
+            grep -q "Starting Vite" "$LOGS/$run-server.log" && bundle="$bundle; Vite started"
+            RESULT[$run]="${RESULT[$run]} [${bundle:-no bundle message}]"
+            ;;
+        prod-off | prod-strict)
+            csp=${run#prod-}
+            build prod -Pproduction || { RESULT[$run]="build failed"; continue; }
+            run_it "$run" "$csp" false
+            RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/build-prod.log")]"
+            ;;
+        dev-project-off)
+            # A dev bundle of this Flow without the add-on, then a run with
+            # the add-on that should reuse it
+            build seed -Pseed || { RESULT[$run]="seed build failed"; continue; }
+            clean_frontend
+            $MVN -B verify -pl app -Pit,development,seed "${VERSION_ARG[@]}" \
+                -Dit.test=SeedIT -Dit.csp=off >"$LOGS/$run-seed.log" 2>&1
+            cp app/target/server.log "$LOGS/$run-seed-server.log" 2>/dev/null
+            if [ ! -f app/src/main/bundles/dev.bundle ]; then
+                RESULT[$run]="no dev bundle saved by the seed run, see $LOGS/$run-seed.log"
+                continue
+            fi
+            KEEP_BUNDLES=1 build dev || { RESULT[$run]="build failed"; continue; }
+            rm -rf app/target/dev-bundle
+            run_it "$run" off true -Pdevelopment
+            bundle=$(bundle_line "$LOGS/$run-server.log")
+            RESULT[$run]="${RESULT[$run]} [${bundle:-no bundle message}]"
+            ;;
+        reuse-project-off)
+            # A production bundle of this Flow without the add-on, then a
+            # build with the add-on that reuses it
+            build seed-prod -Pproduction,seed $FORCE || { RESULT[$run]="seed build failed"; continue; }
+            if [ ! -f app/src/main/bundles/prod.bundle ]; then
+                RESULT[$run]="no prod bundle saved by the seed build"
+                continue
+            fi
+            KEEP_BUNDLES=1 build reuse-project -Pproduction $REUSE \
+                || { RESULT[$run]="build failed, see $LOGS/build-reuse-project.log"; continue; }
+            run_it "$run" off true
+            RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/build-reuse-project.log")]"
+            ;;
+        reuse-off)
+            build reuse -Pproduction $REUSE || { RESULT[$run]="build failed, see $LOGS/build-reuse.log"; continue; }
+            run_it "$run" off true
+            RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/build-reuse.log")]"
+            ;;
+        reuse-warn | reuse-strict)
+            build reuse -Pproduction $REUSE || { RESULT[$run]="build failed, see $LOGS/build-reuse.log"; continue; }
+            expect_refused "$run" "${run#reuse-}"
+            ;;
+        reuse-force)
+            if build "$run" -Pproduction $REUSE $FORCE; then
+                RESULT[$run]="FAILED: the build passed"
+            else
+                RESULT[$run]="build failed [$(bundle_line "$LOGS/build-$run.log")]"
+            fi
+            ;;
+        reuse-needs-*)
+            profile=${run#reuse-}
+            if build "$run" -Pproduction,"$profile" $REUSE; then
+                RESULT[$run]="FAILED: the build passed [$(bundle_line "$LOGS/build-$run.log")]"
+            else
+                RESULT[$run]="build failed [$(bundle_line "$LOGS/build-$run.log")]"
+            fi
+            ;;
+        needs-*)
+            if build "$run" -Pproduction,"$run"; then
+                RESULT[$run]="build passed [$(bundle_line "$LOGS/build-$run.log")]"
+            else
+                RESULT[$run]="FAILED: the build failed, see $LOGS/build-$run.log"
+            fi
+            ;;
+        *)
+            echo "unknown run: $run (one of ${ALL_RUNS[*]})"
+            exit 2
+            ;;
+    esac
+done
+
+clean_frontend
+
+echo
+echo "Summary"
+for run in "${RUNS[@]}"; do
+    printf '  %-28s %s\n' "$run" "${RESULT[$run]:-not run}"
+done

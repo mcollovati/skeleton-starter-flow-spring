@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <!--
+      Stands for an add-on that moved from executeJs(String) to @JsDefinition
+      and wants to keep needing no bundle build: no @JsModule, no npm
+      packages, no @JsDefinitionImport.
+    -->
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>js-definition-no-bundle</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>plain-addon</artifactId>
+    <name>Plain add-on (JS definitions only)</name>
+    <packaging>jar</packaging>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>flow-server</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>flow-html-components</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

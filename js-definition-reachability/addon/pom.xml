@@ -89,6 +89,35 @@
             </build>
         </profile>
 
+        <!-- UnbundledRequiresBundleJs, a method with
+             @JsExpression(requiresBundle = true) that nothing reaches (R1,
+             vaadin/flow#27889). Only Flow with that change has the attribute -->
+        <profile>
+            <id>requires-bundle</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>add-requires-bundle</id>
+                                <phase>generate-sources</phase>
+                                <goals>
+                                    <goal>add-source</goal>
+                                </goals>
+                                <configuration>
+                                    <sources>
+                                        <source>src/requires-bundle/java</source>
+                                    </sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
         <!-- MisplacedImport, a class with @JsDefinitionImport that nothing
              uses (vaadin/flow#27568) -->
         <profile>

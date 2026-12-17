@@ -1,6 +1,7 @@
 package org.vaadin.example.stringfallback;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -82,6 +83,14 @@ public class StringFallbackView extends Div {
         status.setId("status");
         add(status);
         ROWS.forEach((id, label) -> add(row(id, label, status)));
+        // Cases of add-on profiles, such as R1 of requires-bundle
+        try {
+            load().keySet().stream().filter(id -> !ROWS.containsKey(id))
+                    .forEach(id -> add(row(id, id.toUpperCase(Locale.ROOT)
+                            + " (add-on profile case)", status)));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Div row(String id, String label, Paragraph status) {

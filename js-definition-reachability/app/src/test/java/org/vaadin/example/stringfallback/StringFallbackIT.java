@@ -67,6 +67,8 @@ class StringFallbackIT {
     private static final boolean USES_FIX = Boolean.getBoolean("it.usesFix");
     private static final String CSP = System.getProperty("it.csp", "strict");
     private static final boolean DEV_MODE = Boolean.getBoolean("it.devMode");
+    private static final boolean REQUIRES_BUNDLE = Boolean
+            .getBoolean("it.requiresBundle");
 
     /** CSP off and the bundle lacks the definitions. */
     private static final boolean STRING_MODE = "off".equals(CSP) && !USES_FIX;
@@ -90,6 +92,7 @@ class StringFallbackIT {
             Map.entry("n1", "UnbundledImportJs"),
             Map.entry("n2", "UnbundledImportChildJs"),
             Map.entry("n3", "UnbundledContextJs"),
+            Map.entry("r1", "UnbundledRequiresBundleJs"),
             Map.entry("sn1", "UnbundledSnippets"),
             Map.entry("sn2", "UnbundledSnippets"),
             // BundledCallerJs is in the bundle, the snippet is not
@@ -333,6 +336,15 @@ class StringFallbackIT {
     @Test
     void n3_executionContext() {
         refusedCall("n3", "'N3:plain'", "N3:plain", "UnbundledContextJs");
+    }
+
+    @Test
+    void r1_requiresBundle() {
+        // vaadin/flow#27889, profile requires-bundle (not with uses-fix)
+        Assumptions.assumeTrue(REQUIRES_BUNDLE,
+                "Needs the add-on and the app built with -Prequires-bundle");
+        refusedCall("r1", "'R1:' + 'bundled'", "R1:bundled",
+                "UnbundledRequiresBundleJs");
     }
 
     // Snippets (not in vaadin/flow#27885)

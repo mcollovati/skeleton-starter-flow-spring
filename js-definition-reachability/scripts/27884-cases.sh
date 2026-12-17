@@ -8,6 +8,9 @@
 #   strict        the bundle lacks the definitions, CSP strict
 #   uses-fix-off  -Puses-fix: the bundle has them, CSP off
 #   uses-fix-strict  the same, CSP strict
+#   requires-bundle-off     -Prequires-bundle: adds R1, a method with
+#                    requiresBundle (vaadin/flow#27889), CSP off
+#   requires-bundle-strict  the same, CSP strict
 #
 # Install Flow with the change first (see README.md). Then, from the project
 # root:
@@ -39,6 +42,8 @@ if [ -n "${VAADIN_VERSION:-}" ]; then
 fi
 
 ALL_RUNS=(off warn strict uses-fix-off uses-fix-strict)
+# Only with Flow that has vaadin/flow#27889, so not in the default runs
+EXTRA_RUNS=(requires-bundle-off requires-bundle-strict)
 RUNS=("$@")
 if [ ${#RUNS[@]} -eq 0 ]; then
     RUNS=("${ALL_RUNS[@]}")
@@ -71,8 +76,10 @@ for run in "${RUNS[@]}"; do
         off | warn | strict) profiles= csp=$run ;;
         uses-fix-off) profiles=uses-fix csp=off ;;
         uses-fix-strict) profiles=uses-fix csp=strict ;;
+        requires-bundle-off) profiles=requires-bundle csp=off ;;
+        requires-bundle-strict) profiles=requires-bundle csp=strict ;;
         *)
-            echo "unknown run: $run (one of ${ALL_RUNS[*]})"
+            echo "unknown run: $run (one of ${ALL_RUNS[*]} ${EXTRA_RUNS[*]})"
             exit 2
             ;;
     esac
