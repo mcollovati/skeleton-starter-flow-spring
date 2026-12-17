@@ -1291,9 +1291,12 @@ and nothing is logged):
 
 With `warn` and `strict` every call and snippet that the bundle lacks
 fails, and no JavaScript is sent. Since vaadin/flow#27885 eae0306412 it
-fails on the server: getting the implementation (`Element.executeJs(Class)`,
-`Page.executeJs(Class)`, `JsSnippets.of`) throws an `IllegalStateException`
-that names the definition, and the view shows it as the result. SN6 is not
+fails on the server with an `IllegalStateException` that names the
+definition, and the view shows it as the result. For invokers, getting the
+implementation throws (`Element.executeJs(Class)`, `Page.executeJs(Class)`).
+Since 5092e69f5c, snippets throw where they are used (a JavaScript call,
+`setFilterExpression`, `addEventData`, `addJsInitializer`,
+`addDynamicImport`, the shortcut locator), not in `JsSnippets.of`. SN6 is not
 part of this: `@DomEvent` and `@EventData` are still only logged. With
 `uses-fix` everything works through
 the bundle, in every CSP mode, and no JavaScript is sent. S15 is the
@@ -1476,6 +1479,36 @@ happens during a request, rather than in `JsSnippets.of`. Invokers do not
 have this problem: `Element.executeJs(Class)` and `Page.executeJs(Class)`
 need an element or a page, so they are used during a request or in
 `UI.access`.
+
+### Results (2026-12-17, vaadin/flow#27885 8e9ecef097, production mode)
+
+This head checks snippets where they are used (5092e69f5c, bc9da29328,
+8e9ecef097), as proposed after findings 5 and 6. SN8 and SN9 now expect
+that behavior.
+
+| Run | Tests | Failures |
+|---|---|---|
+| `off` | 29 | 8: SN1–SN5, SN8, SN9, snippets not reported |
+| `warn` | 29 | 1: SN6 |
+| `strict` | 29 | 0 |
+| `uses-fix`, `off` | 29 | 0 |
+| `uses-fix`, `strict` | 29 | 0 |
+
+- **SN8:** `JsSnippets.of` no longer throws, so the static initializer
+  works. Using the snippet (`addJsInitializer`) throws a plain
+  `IllegalStateException` that names `UnbundledStaticSnippets`, every time,
+  and the class stays usable.
+- **SN9:** the class is initialized without a current `VaadinService`, and
+  the snippet is still checked where it is used, during the request.
+- **SN1–SN5** throw where the snippet is used, naming `UnbundledSnippets`.
+  SN4 still names `UnbundledJs`, which is got first.
+- In SN1 the listener is added before `setFilterExpression` throws, so it
+  stays without a filter when the exception is caught. That is the same as
+  vaadin/flow#27039, closed as not planned: an exception from a setter
+  behaves as though the setter was not called, and catching it is an
+  application bug. The IT does not check it.
+- `off` and `uses-fix` are unchanged. The `warn` and `strict` numbers are
+  from a second run after removing a key-press check from SN1.
 
 ## Notes
 

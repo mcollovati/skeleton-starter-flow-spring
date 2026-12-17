@@ -120,8 +120,8 @@ public final class UnbundledCases {
 
     private static String describe(Throwable error) {
         Throwable cause = error.getCause();
-        return error.getClass().getSimpleName() + " / cause: "
-                + (cause == null ? "none" : cause.toString());
+        return error.getClass().getSimpleName() + ": " + error.getMessage()
+                + " / cause: " + (cause == null ? "none" : cause.toString());
     }
 
     // Initializes the class in a new thread, which has no current

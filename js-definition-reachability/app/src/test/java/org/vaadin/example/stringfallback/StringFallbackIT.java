@@ -94,7 +94,8 @@ class StringFallbackIT {
             Map.entry("sn2", "UnbundledSnippets"),
             // BundledCallerJs is in the bundle, the snippet is not
             Map.entry("sn3", "UnbundledSnippets"),
-            Map.entry("sn5", "UnbundledSnippets"));
+            Map.entry("sn5", "UnbundledSnippets"),
+            Map.entry("sn9", "UnbundledStaticSnippets"));
 
     private static Playwright playwright;
     private static Browser browser;
@@ -409,20 +410,17 @@ class StringFallbackIT {
         if (expectWorks()) {
             assertThat(target("sn8")).hasText("SN8:in-request");
         } else {
-            // Documents what happens: JsSnippets.of throws inside the static
-            // initializer, so the first use gets an Error with the message
-            // only as its cause...
-            assertThat(result("sn8")).hasText(Pattern.compile(
-                    "^thrown: ExceptionInInitializerError / cause: "
-                            + "java\\.lang\\.IllegalStateException: com\\.acme"
-                            + "\\.addon\\.unbundled\\.UnbundledStaticSnippets"
-                            + " declares"));
-            // ...and every later use of the class fails, for the whole JVM
+            // JsSnippets.of does not throw, so the static initializer works.
+            // Using the snippet throws a plain exception, every time, and the
+            // class stays usable (vaadin/flow#27885 5092e69f5c)
+            Pattern thrown = Pattern.compile(
+                    "^thrown: IllegalStateException: com\\.acme\\.addon"
+                            + "\\.unbundled\\.UnbundledStaticSnippets declares"
+                            + ".* / cause: none$");
+            assertThat(result("sn8")).hasText(thrown);
             run("sn8");
-            assertThat(result("sn8"))
-                    .hasText(Pattern.compile("^thrown: NoClassDefFoundError"));
-            System.out.println("SN8 second run: "
-                    + result("sn8").textContent());
+            page.waitForTimeout(1000);
+            assertThat(result("sn8")).hasText(thrown);
             assertStaysNotRun("sn8");
         }
     }
@@ -433,11 +431,10 @@ class StringFallbackIT {
         if (expectWorks()) {
             assertThat(target("sn9")).hasText("SN8:outside");
         } else {
-            // Documents what happens: without a current VaadinService while
-            // the class is initialized, JsSnippets.of checks nothing. No
-            // exception, no log, and the call fails in the browser
+            // The class is initialized without a current VaadinService, but
+            // the snippet is checked where it is used, during the request
+            assertThrown("sn9");
             assertStaysNotRun("sn9");
-            assertThat(result("sn9")).hasText("");
             assertNotReported("UnbundledStaticSnippets");
         }
     }
