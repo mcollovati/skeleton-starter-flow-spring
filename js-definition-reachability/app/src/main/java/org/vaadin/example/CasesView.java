@@ -38,7 +38,12 @@ import com.vaadin.flow.server.VaadinService;
  * {@link PlainView}).
  */
 @Route("")
-public class CasesView extends Div {
+public class CasesView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.ADDON_CASES;
+    }
 
     public CasesView() {
         add(new H1("ACME add-on under vaadin.contentSecurityPolicy="

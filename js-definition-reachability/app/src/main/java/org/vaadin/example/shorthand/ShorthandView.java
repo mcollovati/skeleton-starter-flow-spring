@@ -1,5 +1,8 @@
 package org.vaadin.example.shorthand;
 
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
+
 import com.acme.addon.ShorthandBox;
 
 import com.vaadin.flow.component.UI;
@@ -18,7 +21,12 @@ import com.vaadin.flow.router.Route;
  * rows R1-R3 must be refused in Java, and the result shows the message.
  */
 @Route("shorthand")
-public class ShorthandView extends Div {
+public class ShorthandView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.SHORTHAND;
+    }
 
     public ShorthandView() {
         add(new H1("JsInvokers shorthand (vaadin/flow#27441)"));

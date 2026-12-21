@@ -2,6 +2,8 @@ package org.vaadin.example.imports;
 
 import java.lang.reflect.Method;
 
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.html.Paragraph;
@@ -15,7 +17,12 @@ import com.vaadin.flow.router.Route;
  * server must log that the bundle does not carry it.
  */
 @Route("missing-import")
-public class MissingImportView extends Div {
+public class MissingImportView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.MISSING_IMPORT;
+    }
 
     static final String DEFINITION = "com.acme.addon.ReflectedImportJs";
 

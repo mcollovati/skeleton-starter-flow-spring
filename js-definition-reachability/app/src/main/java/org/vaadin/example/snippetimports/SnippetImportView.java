@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.acme.addon.SnippetImportJs;
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
 import org.vaadin.example.snippetimports.AppSnippetImports.AppSnippetJs;
 import org.vaadin.example.snippetimports.AppSnippetImports.AttachSnippetJs;
 import org.vaadin.example.snippetimports.AppSnippetImports.CounterJs;
@@ -30,7 +32,12 @@ import com.vaadin.flow.router.Route;
  * must be refused in Java and the result shows the message.
  */
 @Route("snippet-imports")
-public class SnippetImportView extends Div {
+public class SnippetImportView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.SNIPPET_IMPORTS;
+    }
 
     private static final SnippetImportJs ADDON = JsSnippets
             .of(SnippetImportJs.class);

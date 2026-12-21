@@ -16,7 +16,12 @@ import com.vaadin.flow.router.Route;
  * does nothing in the browser.
  */
 @Route("missing")
-public class MissingDefinitionView extends Div {
+public class MissingDefinitionView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.MISSING_DEFINITION;
+    }
 
     static final String DEFINITION = "com.acme.addon.ReflectedJs";
 

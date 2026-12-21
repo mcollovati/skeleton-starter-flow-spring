@@ -1,5 +1,8 @@
 package org.vaadin.example.imports;
 
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
+
 import com.acme.addon.ImportBox;
 
 import com.vaadin.flow.component.UI;
@@ -21,7 +24,12 @@ import com.vaadin.flow.router.Route;
  * shows the message.
  */
 @Route("imports")
-public class ImportView extends Div {
+public class ImportView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.IMPORTS;
+    }
 
     public ImportView() {
         add(new H1("Imports from modules (vaadin/flow#27423)"));

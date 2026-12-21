@@ -1,5 +1,8 @@
 package org.vaadin.example.snippetimports;
 
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
+
 import org.vaadin.example.snippetimports.AppSnippetImports.StatusJs;
 
 import com.vaadin.flow.component.html.Anchor;
@@ -14,7 +17,12 @@ import com.vaadin.flow.router.Route;
  * {@link SnippetMissingModuleView} through the router, in the same UI.
  */
 @Route("snippet-other")
-public class SnippetOtherView extends Div {
+public class SnippetOtherView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.SNIPPET_MISSING_MODULE;
+    }
 
     public SnippetOtherView() {
         Span status = new Span("waiting");

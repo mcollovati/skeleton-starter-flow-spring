@@ -3,6 +3,8 @@ package org.vaadin.example.snippetimports;
 import java.lang.reflect.Method;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
 import org.vaadin.example.snippetimports.AppSnippetImports.StatusJs;
 
 import com.vaadin.flow.component.html.Anchor;
@@ -27,7 +29,12 @@ import com.vaadin.flow.router.Route;
  * loads its chunk; back here, the snippets work.
  */
 @Route("snippet-missing-module")
-public class SnippetMissingModuleView extends Div {
+public class SnippetMissingModuleView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.SNIPPET_MISSING_MODULE;
+    }
 
     static final String DEFINITION = "org.vaadin.example.snippetimports.OtherRouteSnippetJs";
 

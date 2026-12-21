@@ -3,6 +3,7 @@ package org.vaadin.example.stringfallback;
 import java.util.List;
 
 import org.vaadin.example.PageHelp.CaseGroup;
+import org.vaadin.example.PageHelp.Help;
 import org.vaadin.example.PageHelp.SetupOption;
 
 /**
@@ -90,6 +91,8 @@ final class Scenarios {
     static final String NOTE = "scripts/27884-cases.sh runs the first five"
             + " with StringFallbackIT, and the requires-bundle ones when"
             + " named.";
+
+    static final Help HELP = new Help(GROUPS, SETUPS, NOTE);
 
     private Scenarios() {
     }

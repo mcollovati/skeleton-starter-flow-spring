@@ -14,7 +14,12 @@ import com.vaadin.flow.router.Route;
  * bundle does not carry JavaScript that it does carry.
  */
 @Route("direct-fallback")
-public class DirectFallbackView extends Div {
+public class DirectFallbackView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.DIRECT_FALLBACK;
+    }
 
     public DirectFallbackView() {
         Div panel = new Div();

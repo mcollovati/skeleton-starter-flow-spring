@@ -2,6 +2,8 @@ package org.vaadin.example.shorthand;
 
 import java.lang.reflect.Method;
 
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.html.Paragraph;
@@ -15,7 +17,12 @@ import com.vaadin.flow.router.Route;
  * does not carry it.
  */
 @Route("missing-shorthand")
-public class MissingShorthandView extends Div {
+public class MissingShorthandView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.MISSING_SHORTHAND;
+    }
 
     static final String DEFINITION = "com.acme.addon.ReflectedShorthandJs";
 

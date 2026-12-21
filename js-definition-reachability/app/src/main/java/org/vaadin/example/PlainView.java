@@ -12,7 +12,12 @@ import com.vaadin.flow.router.Route;
  * {@code executeJs(String)} while it attaches.
  */
 @Route("plain")
-public class PlainView extends Div {
+public class PlainView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.ADDON_CASES;
+    }
 
     public PlainView() {
         add(new Paragraph("If you see this text, the view opened."));

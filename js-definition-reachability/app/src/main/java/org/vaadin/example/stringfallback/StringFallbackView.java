@@ -1,11 +1,5 @@
 package org.vaadin.example.stringfallback;
 
-import org.vaadin.example.PageHelp;
-import org.vaadin.example.PageHelp.CaseGroup;
-import org.vaadin.example.PageHelp.SetupOption;
-import org.vaadin.example.Setup;
-
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +7,10 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import org.vaadin.example.PageHelp;
+import org.vaadin.example.PageHelp.Help;
+import org.vaadin.example.PageHelp.SetupOption;
+import org.vaadin.example.Setup;
 import com.acme.addon.unbundled.BundledCallerJs;
 import com.acme.addon.unbundled.BundledParentJs;
 import com.acme.addon.unbundled.BundledTwinJs;
@@ -98,21 +96,14 @@ public class StringFallbackView extends Div implements PageHelp {
      * all of them.
      */
     private Paragraph setupLine(Setup setup) {
-        int index = 0;
-        String text = null;
-        for (SetupOption option : Scenarios.SETUPS) {
-            index++;
-            if (option.matches(setup)) {
-                text = "Running now: " + option.name() + ", setup " + index
-                        + " of " + Scenarios.SETUPS.size()
-                        + " for this page.";
-                break;
-            }
-        }
-        if (text == null) {
-            text = "Running now: none of the " + Scenarios.SETUPS.size()
-                    + " setups for this page (" + setup.describe() + ").";
-        }
+        SetupOption current = Scenarios.HELP.current(setup);
+        int count = Scenarios.SETUPS.size();
+        String text = current == null
+                ? "Running now: none of the " + count
+                        + " setups for this page (" + setup.describe() + ")."
+                : "Running now: " + current.name() + ", setup "
+                        + (Scenarios.SETUPS.indexOf(current) + 1) + " of "
+                        + count + " for this page.";
         Paragraph line = new Paragraph(text);
         line.setId("setup");
         line.getStyle().set("font-weight", "bold");
@@ -120,18 +111,8 @@ public class StringFallbackView extends Div implements PageHelp {
     }
 
     @Override
-    public List<CaseGroup> caseGroups() {
-        return Scenarios.GROUPS;
-    }
-
-    @Override
-    public List<SetupOption> setups() {
-        return Scenarios.SETUPS;
-    }
-
-    @Override
-    public String setupsNote() {
-        return Scenarios.NOTE;
+    public Help help() {
+        return Scenarios.HELP;
     }
 
     private static Div row(CaseSpec spec, Expectation expected,

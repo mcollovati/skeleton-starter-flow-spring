@@ -1,5 +1,8 @@
 package org.vaadin.example.usesfix;
 
+import org.vaadin.example.Helps;
+import org.vaadin.example.PageHelp;
+
 import com.acme.addon.ReflectedImportJs;
 import com.acme.addon.ReflectedJs;
 import com.acme.addon.ReflectedShorthandJs;
@@ -45,5 +48,10 @@ import com.vaadin.flow.router.Route;
 @Uses(UnbundledStaticSnippets.class)
 @Uses(StaticSnippetHolder.class)
 @Uses(StaticSnippetHolderOutsideRequest.class)
-public class UsesFixView extends Div {
+public class UsesFixView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return Helps.USES_FIX;
+    }
 }

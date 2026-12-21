@@ -2,6 +2,7 @@ package org.vaadin.example.modules;
 
 import java.io.Serializable;
 
+import org.vaadin.example.PageHelp;
 import org.vaadin.example.modules.ModuleDefinitions.AppModuleJs;
 import org.vaadin.example.modules.ModuleDefinitions.AppModuleOptionalJs;
 import org.vaadin.example.modules.ModuleDefinitions.ChildModuleJs;
@@ -36,7 +37,12 @@ import com.vaadin.flow.router.RouterLink;
  * adds {@code after:ready} or, when it runs first, {@code after:missing}.
  */
 @Route("module-calls")
-public class ModuleCallsView extends Div {
+public class ModuleCallsView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return ModuleHelp.HELP;
+    }
 
     private static final String PACKAGE = ModuleCallsView.class
             .getPackageName();

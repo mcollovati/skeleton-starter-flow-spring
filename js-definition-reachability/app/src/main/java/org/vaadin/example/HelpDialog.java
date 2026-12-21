@@ -44,9 +44,10 @@ public class HelpDialog extends Component implements HasComponents, HasStyle {
         add(new H3("How the application runs now"));
         add(new Paragraph(setup.describe()));
 
-        if (view instanceof PageHelp help) {
+        if (view instanceof PageHelp page) {
+            PageHelp.Help help = page.help();
             add(new H3("The cases of this page"));
-            help.caseGroups().forEach(group -> {
+            help.groups().forEach(group -> {
                 Span cases = new Span(group.cases() + ": ");
                 cases.getStyle().set("font-weight", "bold");
                 Paragraph paragraph = new Paragraph(cases,
@@ -61,9 +62,10 @@ public class HelpDialog extends Component implements HasComponents, HasStyle {
                     + " with the version under test, for example 25.5-SNAPSHOT,"
                     + " or leave the option out for the version in pom.xml."
                     + " Stop the application before starting the next one. "
-                    + help.setupsNote()));
+                    + help.note()));
+            PageHelp.SetupOption current = help.current(setup);
             for (PageHelp.SetupOption option : help.setups()) {
-                boolean here = option.matches(setup);
+                boolean here = option == current;
                 Span name = new Span(option.name()
                         + (here ? "  \u2190 running now" : ""));
                 name.getStyle().set("font-weight", "bold");

@@ -1,5 +1,6 @@
 package org.vaadin.example.modules;
 
+import org.vaadin.example.PageHelp;
 import org.vaadin.example.modules.ModuleDefinitions.OrderJs;
 import org.vaadin.example.modules.ModuleDefinitions.SharedModuleJs;
 
@@ -19,7 +20,12 @@ import com.vaadin.flow.router.RouterLink;
  * registers {@code app-module-other.js} (vaadin/flow#27425, rows F1 and M10).
  */
 @Route("module-other")
-public class ModuleOtherView extends Div {
+public class ModuleOtherView extends Div implements PageHelp {
+
+    @Override
+    public PageHelp.Help help() {
+        return ModuleHelp.HELP;
+    }
 
     /** F1: reached only from this view. */
     @JsDefinition

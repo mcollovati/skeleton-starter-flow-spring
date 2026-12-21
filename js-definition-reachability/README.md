@@ -1,4 +1,3 @@
-| SN10c | the same with the form `[$0, ...$1].join(separator)` (the rest parameter spread into a new array, as in the root app's `SnippetView`), with values and with none (rows `sn10c`, `sn10d`) (vaadin/flow#28104) |
 # Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568, #27821, #27814, #27853, #27884)
 
 This branch is `repro/addon-csp-fallback-layer1` plus two add-on classes
@@ -1255,11 +1254,17 @@ first and go to the page through the menu: the modules of N1 load only with
 that view (#27821).
 
 The "? Help for this page" button at the top of the menu opens a help
-dialog: how the application runs, the groups of
-cases in a few sentences, and the eight setups that together cover every
-expectation, with the commands to build and start each one (`Scenarios`).
-Any view can provide such help by implementing `PageHelp`; the others show
-only how the application runs.
+dialog: how the application runs, the groups of cases in a few sentences,
+and the eight setups that together cover every expectation, with the
+commands to build and start each one (`Scenarios`).
+
+Every view of the menu, the module views and `/uses-fix` have such a help:
+they implement `PageHelp`, and the texts are in `Helps`, `ModuleHelp` (in
+`app/src/module-invokers`) and `Scenarios`. The dialog marks the setup that
+runs now; `uses-fix` counts only for the views that have a setup with it.
+The help also says which IT checks the view, and which of its tests expect
+another Flow version. Views without a help show only how the application
+runs.
 
 `StringFallbackIT` checks each case. It also reads the UIDL responses, to
 see whether the JavaScript itself was sent, and the server log, for the
