@@ -10,6 +10,9 @@ import com.vaadin.flow.js.JsInvokers;
  * route reaches the definition the production build fails: Vite can not
  * resolve {@code /acme/unbundled-probe.js} (profile
  * {@code bundled-url-import}). So {@code uses-fix} does not name it.
+ * <p>
+ * Only in the add-on profile prod-only: development mode puts every definition
+ * into the generated file, and there Vite fails on the URL too.
  */
 @JsDefinition
 public interface UnbundledUrlImportJs extends JsInvokers {

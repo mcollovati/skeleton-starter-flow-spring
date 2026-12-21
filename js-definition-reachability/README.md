@@ -1,3 +1,4 @@
+| SN10c | the same with the form `[$0, ...$1].join(separator)` (the rest parameter spread into a new array, as in the root app's `SnippetView`), with values and with none (rows `sn10c`, `sn10d`) (vaadin/flow#28104) |
 # Optimized bundle with add-on CSP fallbacks (vaadin/flow#27077, #27078, #27441, #27423, #27424, #27425, #27568, #27821, #27814, #27853, #27884)
 
 This branch is `repro/addon-csp-fallback-layer1` plus two add-on classes
@@ -1289,6 +1290,32 @@ and nothing is logged):
 | SN6 | `@DomEvent` filter and `@EventData` (SN7) of an event class that no route reaches (`UnbundledKeyEvent`) |
 | SN8 | `JsSnippets.of` in a static field (`StaticSnippetHolder`), the pattern of the `DomEventData` Javadoc. The class is first initialized during a request. Run twice |
 | SN9 | The same (`StaticSnippetHolderOutsideRequest`), but the class is first initialized in a thread with no current `VaadinService` |
+| SN10 | variadic `JsFunction` snippet (`joined(String, String...)`), with values and with none, passed to `BundledCallerJs` (vaadin/flow#28104) |
+| SN10c | the same with the form `[$0, ...$1].join(separator)`: the rest parameter spread into a new array, as in the root app's `SnippetView`. With values and with none (rows `sn10c`, `sn10d`) (vaadin/flow#28104) |
+| SN11 | `this` of a `JsFunction` snippet called as a plain function: `undefined`, as in the bundled module (vaadin/flow#28104) |
+
+Snippets whose JavaScript does not compile (`UnbundledBrokenSnippets`,
+vaadin/flow#28104). `uses-fix` does not name them, because a syntax error in
+the bundle stops the build, so they are never in the bundle. Like S15 they
+work exactly when the CSP mode is `off`, and with `warn` and `strict` they
+throw on the server.
+
+| Case | What | Expected with `off` |
+|---|---|---|
+| SN12 | listener with a `DomEventData` that does not compile, then a valid one | the event is still sent: `SN12:null/SN2:k:ok`; the browser console has "Could not compile the JavaScript of a snippet"; the server logs nothing |
+| SN13a | `JsFunction` that does not compile, given to a call that does not call it | the call works: decoding does not throw |
+| SN13b | the same, called | calling it throws the compile error, which the call catches |
+
+**The profile `prod-only`.** S15, SN12 and SN13 are only in the profile
+`prod-only` (add-on and app), which the five default runs of
+`scripts/27884-cases.sh` use. Development mode puts every definition into
+the generated file, also the ones that no route reaches. There Vite can not
+resolve the URL of S15 (`[UNRESOLVED_IMPORT] Could not resolve
+'/acme/unbundled-probe.js'`) and fails on the syntax errors of SN12 and SN13
+(`Failed to parse code ... "Unexpected token"`). So without the profile the
+application starts in development mode (`mvn spring-boot:run -pl app`), and
+`StringFallbackIT` skips these cases. S15b has `/* @vite-ignore */`, which
+Vite accepts, so it stays in the default build.
 
 With `warn` and `strict` every call and snippet that the bundle lacks
 fails, and no JavaScript is sent. Since vaadin/flow#27885 eae0306412 it
@@ -1298,7 +1325,9 @@ implementation throws (`Element.executeJs(Class)`, `Page.executeJs(Class)`).
 Since 5092e69f5c, snippets throw where they are used (a JavaScript call,
 `setFilterExpression`, `addEventData`, `addJsInitializer`,
 `addDynamicImport`, the shortcut locator), not in `JsSnippets.of`. SN6 is not
-part of this: `@DomEvent` and `@EventData` are still only logged. With
+part of #27885: `@DomEvent` and `@EventData` are still only logged. Since
+vaadin/flow#28104, `addListener` throws for SN6 too, before it adds the DOM
+listener, so the filter is never sent. With
 `uses-fix` everything works through
 the bundle, in every CSP mode, and no JavaScript is sent. S15 is the
 exception: `uses-fix` does not name it, see below.
@@ -1337,8 +1366,8 @@ in the default runs. The logs are in
 `cases-27884/`. One combination by hand:
 
 ```
-mvn clean install -DskipTests -Dvaadin.version=25.5-SNAPSHOT [-Puses-fix]
-mvn -Pit[,uses-fix] verify -pl app -Dvaadin.version=25.5-SNAPSHOT \
+mvn clean install -DskipTests -Dvaadin.version=25.5-SNAPSHOT -Pprod-only[,uses-fix]
+mvn -Pit,prod-only[,uses-fix] verify -pl app -Dvaadin.version=25.5-SNAPSHOT \
     -Dit.test=StringFallbackIT -Dit.csp=off
 ```
 
@@ -1346,9 +1375,10 @@ Delete `app/src/main/bundles` before switching profiles. The build reuses a
 saved bundle that has more functions than it needs, so a bundle from
 another profile can hide a missing function.
 
-The two S15 profiles:
+The two S15 profiles need the add-on built with `prod-only`:
 
 ```
+mvn install -DskipTests -pl addon -Pprod-only -Dvaadin.version=25.5-SNAPSHOT
 # Fails: Vite can not resolve the absolute URL
 mvn clean package -DskipTests -pl app -Pbundled-url-import -Dvaadin.version=25.5-SNAPSHOT
 # Builds, and S15b works from the bundle under strict
@@ -1545,6 +1575,66 @@ requires-bundle-strict  Tests run: 30, Failures: 0, Skipped: 0
   `warn` is report-only, so they run, while invokers and snippets throw in
   `warn`. Open question for the annotations: they cannot throw where they
   are used, like snippets do.
+
+### Results (2026-12-21, vaadin/flow#28104 4872f68d22, production mode)
+
+vaadin/flow#28104 is part A of the #27889 split: snippets, `@DomEvent`
+filters and `@EventData` values that the bundle lacks are sent as strings
+with `off`, and with `warn` and `strict` `addListener` throws for an event
+type the bundle lacks (SN6). This round adds SN10-SN13 (SN10c is the
+`[$0, ...$1].join(separator)` form) and changes SN6:
+
+- SN6 with `warn` and `strict` expects the `IllegalStateException` that
+  names `UnbundledKeyEvent`, and that the filter is never sent (no DOM
+  listener left behind). With `off` it expects no server error and no
+  browser warning "No JavaScript in the bundle for the @EventData value or
+  @DomEvent filter".
+- The IT sets the localStorage flag `vaadin.browserLog`, because in
+  production mode the Flow client logs nothing to the browser console
+  without it.
+- S15, SN12 and SN13 are in the profile `prod-only`, which the five runs
+  use, so that the default build starts in development mode. S15b moved to
+  its own test, `s15b_absoluteImportViteIgnore`, which runs without the
+  profile.
+
+Both Flow builds were installed from source, with every Flow module the
+application uses (the nightly snapshot is newer than both).
+
+PR head 4872f68d22:
+
+| Run | Tests | Failures |
+|---|---|---|
+| `off` | 37 | 0 |
+| `warn` | 37 | 0 |
+| `strict` | 37 | 0 |
+| `uses-fix`, `off` | 37 | 0 |
+| `uses-fix`, `strict` | 37 | 0 |
+
+PR base, main b86ee48aac:
+
+| Run | Tests | Failures |
+|---|---|---|
+| `off` | 37 | 15: SN1-SN6, SN8-SN13 (with SN10c), snippets not reported |
+| `warn` | 37 | 2: SN6, snippets not reported (no exception for `UnbundledKeyEvent`) |
+| `strict` | 37 | 2: the same |
+| `uses-fix`, `off` | 37 | 3: SN12, SN13a, SN13b |
+| `uses-fix`, `strict` | 37 | 0 |
+
+(The skipped test is R1, which runs only with `requires-bundle`.)
+
+On main:
+
+- SN10, SN10c, SN11: the snippet is not sent, so the bundled call throws "No
+  JavaScript in the bundle" and the target stays "Not run".
+- SN12: both values are null when the bundle lacks `keyWith` too; with
+  `uses-fix` the console names the missing function instead of a compile
+  error.
+- SN13a: the call works on main too (a missing function also throws only
+  when called), but nothing is sent as a string. SN13b gets "No JavaScript
+  in the bundle" instead of the compile error.
+- SN6 with `off`: works, but the browser warns and the server logs the
+  error for `UnbundledKeyEvent`. With `warn` and `strict` the listener is
+  added and its filter sent.
 
 ## Notes
 

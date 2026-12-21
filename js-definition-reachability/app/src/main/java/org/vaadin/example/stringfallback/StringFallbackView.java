@@ -61,7 +61,7 @@ public class StringFallbackView extends Div {
         ROWS.put("s11", "S11 two calls in one round trip");
         ROWS.put("s12", "S12 sub-interface of a bundled definition");
         ROWS.put("s13", "S13 same JavaScript as a bundled definition");
-        ROWS.put("s15", "S15 import() with an absolute URL");
+        // S15 comes from the add-on profile prod-only
         ROWS.put("s15b", "S15b import() with an absolute URL and @vite-ignore");
         ROWS.put("s16", "S16 import() with a ./ path (fails unbundled)");
         ROWS.put("n1", "N1 @JsDefinitionImport");
@@ -75,6 +75,12 @@ public class StringFallbackView extends Div {
         ROWS.put("sn6", "SN6/SN7 @DomEvent filter and @EventData (press u)");
         ROWS.put("sn8", "SN8 snippet in a static field (run twice)");
         ROWS.put("sn9", "SN9 snippet in a static field, class initialized outside a request");
+        ROWS.put("sn10a", "SN10 variadic JsFunction snippet with values");
+        ROWS.put("sn10b", "SN10 variadic JsFunction snippet without values");
+        ROWS.put("sn10c", "SN10c [$0, ...$1].join(separator) with values");
+        ROWS.put("sn10d", "SN10c [$0, ...$1].join(separator) without values");
+        ROWS.put("sn11", "SN11 this of a JsFunction snippet");
+        // SN12 and SN13 come from the add-on profile prod-only too
     }
 
     public StringFallbackView() {

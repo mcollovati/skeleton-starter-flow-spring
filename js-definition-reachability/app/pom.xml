@@ -25,6 +25,8 @@
         <it.devMode>false</it.devMode>
         <!-- Set to true by the requires-bundle profile -->
         <it.requiresBundle>false</it.requiresBundle>
+        <!-- Set to true by the prod-only profile -->
+        <it.prodOnly>false</it.prodOnly>
     </properties>
 
     <dependencies>
@@ -181,6 +183,7 @@
                                 <it.devMode>${it.devMode}</it.devMode>
                                 <it.csp>${it.csp}</it.csp>
                                 <it.requiresBundle>${it.requiresBundle}</it.requiresBundle>
+                                <it.prodOnly>${it.prodOnly}</it.prodOnly>
                             </systemPropertyVariables>
                         </configuration>
                     </plugin>
@@ -376,8 +379,19 @@
             </properties>
         </profile>
 
+        <!-- S15, SN12 and SN13, the cases of the add-on profile prod-only
+             (they stop Vite in development mode). Install the add-on with
+             the same profile -->
+        <profile>
+            <id>prod-only</id>
+            <properties>
+                <it.prodOnly>true</it.prodOnly>
+            </properties>
+        </profile>
+
         <!-- vaadin/flow#27884 S15: bundles a definition with a dynamic import()
-             of an absolute URL, which Vite can not resolve -->
+             of an absolute URL, which Vite can not resolve. Needs the add-on
+             built with -Pprod-only -->
         <profile>
             <id>bundled-url-import</id>
             <properties>

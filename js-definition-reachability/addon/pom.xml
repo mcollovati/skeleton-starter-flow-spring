@@ -118,6 +118,37 @@
             </build>
         </profile>
 
+        <!-- Cases that stop Vite in development mode, which puts every
+             definition into the generated file: S15 (vaadin/flow#27884, an
+             import() of an absolute URL that Vite can not resolve) and SN12,
+             SN13 (vaadin/flow#28104, snippets whose JavaScript does not
+             compile). Production mode only -->
+        <profile>
+            <id>prod-only</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>add-prod-only</id>
+                                <phase>generate-sources</phase>
+                                <goals>
+                                    <goal>add-source</goal>
+                                </goals>
+                                <configuration>
+                                    <sources>
+                                        <source>src/prod-only/java</source>
+                                    </sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
         <!-- MisplacedImport, a class with @JsDefinitionImport that nothing
              uses (vaadin/flow#27568) -->
         <profile>

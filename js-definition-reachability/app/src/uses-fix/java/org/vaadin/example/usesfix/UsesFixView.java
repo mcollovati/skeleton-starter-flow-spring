@@ -26,7 +26,8 @@ import com.vaadin.flow.router.Route;
  * bundle carries its JavaScript and {@code /missing} works.
  * <p>
  * Also names the definitions of {@code /string-fallback} (vaadin/flow#27884),
- * so that every call there uses the bundle.
+ * so that every call there uses the bundle. Not {@code UnbundledBrokenSnippets}
+ * (SN12, SN13): its JavaScript does not compile, so it would stop the build.
  */
 @Route("uses-fix")
 @Uses(ReflectedJs.class)

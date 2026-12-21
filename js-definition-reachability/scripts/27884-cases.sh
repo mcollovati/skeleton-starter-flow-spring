@@ -12,6 +12,10 @@
 #                    requiresBundle (vaadin/flow#27889), CSP off
 #   requires-bundle-strict  the same, CSP strict
 #
+# The first five runs also use the profile prod-only (SN12, SN13 of
+# vaadin/flow#28104: snippets whose JavaScript does not compile). It is not
+# on by default, because in development mode the syntax error stops Vite.
+#
 # Install Flow with the change first (see README.md). Then, from the project
 # root:
 #
@@ -73,9 +77,9 @@ build() {
 declare -A RESULT
 for run in "${RUNS[@]}"; do
     case $run in
-        off | warn | strict) profiles= csp=$run ;;
-        uses-fix-off) profiles=uses-fix csp=off ;;
-        uses-fix-strict) profiles=uses-fix csp=strict ;;
+        off | warn | strict) profiles=prod-only csp=$run ;;
+        uses-fix-off) profiles=uses-fix,prod-only csp=off ;;
+        uses-fix-strict) profiles=uses-fix,prod-only csp=strict ;;
         requires-bundle-off) profiles=requires-bundle csp=off ;;
         requires-bundle-strict) profiles=requires-bundle csp=strict ;;
         *)

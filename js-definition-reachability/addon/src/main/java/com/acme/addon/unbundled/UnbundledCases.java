@@ -70,8 +70,6 @@ public final class UnbundledCases {
         });
         cases.put("s13", (target, result) -> target
                 .executeJs(UnbundledTwinJs.class).twin("twin"));
-        cases.put("s15", (target, result) -> target
-                .executeJs(UnbundledUrlImportJs.class).absoluteImport());
         cases.put("s15b", (target, result) -> target
                 .executeJs(UnbundledUrlImportIgnoredJs.class).absoluteImport());
         cases.put("s16", (target, result) -> js(target).relativeImport());
@@ -115,21 +113,42 @@ public final class UnbundledCases {
                     .getName());
             StaticSnippetHolderOutsideRequest.apply(target, "outside");
         });
+
+        // vaadin/flow#28104
+        cases.put("sn10a", (target, result) -> target
+                .executeJs(BundledCallerJs.class)
+                .callWith(snippets().joined("p", "a", "b")));
+        cases.put("sn10b", (target, result) -> target
+                .executeJs(BundledCallerJs.class)
+                .callWith(snippets().joined("p")));
+        cases.put("sn10c", (target, result) -> target
+                .executeJs(BundledCallerJs.class)
+                .callWithSeparator(snippets().spread("p", "a", "b")));
+        cases.put("sn10d", (target, result) -> target
+                .executeJs(BundledCallerJs.class)
+                .callWithSeparator(snippets().spread("p")));
+        cases.put("sn11", (target, result) -> target
+                .executeJs(BundledCallerJs.class)
+                .callWith(snippets().thisValue()));
+        // S15, SN12 and SN13 are in the profile prod-only
         addProfileCases(cases);
         return cases;
     }
 
-    // The cases of the profile requires-bundle (vaadin/flow#27889), when the
-    // add-on was built with it
+    // The cases of the profiles requires-bundle (vaadin/flow#27889) and
+    // prod-only (vaadin/flow#28104), when the add-on was built with them
     private static void addProfileCases(
             Map<String, BiConsumer<Element, Consumer<String>>> cases) {
-        try {
-            Class.forName("com.acme.addon.unbundled.RequiresBundleCases")
-                    .getMethod("addTo", Map.class).invoke(null, cases);
-        } catch (ClassNotFoundException e) {
-            // Built without the profile
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
+        for (String name : new String[] { "RequiresBundleCases",
+                "ProdOnlyCases" }) {
+            try {
+                Class.forName("com.acme.addon.unbundled." + name)
+                        .getMethod("addTo", Map.class).invoke(null, cases);
+            } catch (ClassNotFoundException e) {
+                // Built without the profile
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 

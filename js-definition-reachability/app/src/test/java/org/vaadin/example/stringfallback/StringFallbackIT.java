@@ -42,9 +42,10 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions;
  * definition that the bundle lacks throws an {@code IllegalStateException}
  * on the server (Legioth: warn behaves like strict, and fail as early as
  * possible). The view catches it and shows it as the result, so nothing is
- * sent and the server log has no "not included" error for it. The
- * {@code @DomEvent}/{@code @EventData} case (SN6) is not part of this: it is
- * still only logged.</li>
+ * sent and the server log has no "not included" error for it. Since
+ * vaadin/flow#28104 this includes the {@code @DomEvent}/{@code @EventData}
+ * case (SN6): adding the listener throws, and no DOM listener is left
+ * behind.</li>
  * <li>{@code -Puses-fix} (any CSP mode): the bundle has everything, every call
  * works through it, and no JavaScript is sent.</li>
  * </ul>
@@ -53,10 +54,17 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions;
  * <p>
  * The snippet cases (SN*) expect the final design of #27884 (Legioth: all
  * features with string counterparts fall back too). vaadin/flow#27885 does not
- * cover them yet, so with {@code off} they fail on it.
+ * cover them yet, so with {@code off} they fail on it. vaadin/flow#28104 sends
+ * them as strings with {@code off}. SN10-SN13 check that change in more
+ * detail: variadic snippets, {@code this} in a snippet, and snippets whose
+ * JavaScript does not compile (SN12, SN13: never in the bundle, not even with
+ * {@code uses-fix}, so they behave like S15: they work exactly when the CSP
+ * mode is {@code off}). S15, SN12 and SN13 run only with the profile
+ * {@code prod-only}, which the add-on must be built with too
+ * (they stop Vite in development mode).
  * <p>
  * Run with {@code mvn clean -Pit verify -Dit.test=StringFallbackIT
- * -Dit.csp=off [-Puses-fix]}.
+ * -Dit.csp=off [-Puses-fix] [-Pprod-only]}.
  */
 class StringFallbackIT {
 
@@ -69,6 +77,8 @@ class StringFallbackIT {
     private static final boolean DEV_MODE = Boolean.getBoolean("it.devMode");
     private static final boolean REQUIRES_BUNDLE = Boolean
             .getBoolean("it.requiresBundle");
+    private static final boolean PROD_ONLY = Boolean
+            .getBoolean("it.prodOnly");
 
     /** CSP off and the bundle lacks the definitions. */
     private static final boolean STRING_MODE = "off".equals(CSP) && !USES_FIX;
@@ -98,7 +108,17 @@ class StringFallbackIT {
             // BundledCallerJs is in the bundle, the snippet is not
             Map.entry("sn3", "UnbundledSnippets"),
             Map.entry("sn5", "UnbundledSnippets"),
-            Map.entry("sn9", "UnbundledStaticSnippets"));
+            // ComponentEventBus checks the event type (vaadin/flow#28104)
+            Map.entry("sn6", "UnbundledKeyEvent"),
+            Map.entry("sn9", "UnbundledStaticSnippets"),
+            Map.entry("sn10a", "UnbundledSnippets"),
+            Map.entry("sn10b", "UnbundledSnippets"),
+            Map.entry("sn10c", "UnbundledSnippets"),
+            Map.entry("sn10d", "UnbundledSnippets"),
+            Map.entry("sn11", "UnbundledSnippets"),
+            Map.entry("sn12", "UnbundledBrokenSnippets"),
+            Map.entry("sn13a", "UnbundledBrokenSnippets"),
+            Map.entry("sn13b", "UnbundledBrokenSnippets"));
 
     private static Playwright playwright;
     private static Browser browser;
@@ -106,6 +126,7 @@ class StringFallbackIT {
     private BrowserContext context;
     private Page page;
     private final List<String> consoleErrors = new ArrayList<>();
+    private final List<String> consoleWarnings = new ArrayList<>();
     private final List<String> uidl = new ArrayList<>();
 
     @BeforeAll
@@ -129,10 +150,16 @@ class StringFallbackIT {
     @BeforeEach
     void openPage() {
         context = browser.newContext();
+        // In production mode the Flow client logs to the browser console only
+        // with this flag, and SN6 and SN12 check what it logs
+        context.addInitScript(
+                "localStorage.setItem('vaadin.browserLog', 'true');");
         page = context.newPage();
         page.onConsoleMessage(message -> {
             if ("error".equals(message.type())) {
                 consoleErrors.add(message.text());
+            } else if ("warning".equals(message.type())) {
+                consoleWarnings.add(message.text());
             }
         });
         page.onPageError(error -> consoleErrors.add("page error: " + error));
@@ -273,8 +300,16 @@ class StringFallbackIT {
     void s15_absoluteImport() {
         // Never bundled, not even with uses-fix: a bundled import() of an
         // absolute URL stops the build (profile bundled-url-import). So it
-        // works exactly when the CSP mode allows strings
+        // works exactly when the CSP mode allows strings. In the add-on
+        // profile prod-only, because it stops Vite in development mode
+        assumeProdOnly();
         urlImport("s15", "S15:probe");
+    }
+
+    @Test
+    void s15b_absoluteImportViteIgnore() {
+        // The same with /* @vite-ignore */, which Vite accepts, so it is in
+        // the default build
         urlImport("s15b", "S15b:probe");
     }
 
@@ -400,18 +435,32 @@ class StringFallbackIT {
     @Test
     void sn6_annotationFilterAndEventData() {
         run("sn6");
-        target("sn6").press("a");
-        target("sn6").press("u");
-        if (expectWorks()) {
-            assertThat(result("sn6")).hasText("SN6:SN7:u");
+        if (REFUSED) {
+            // vaadin/flow#28104: with warn and strict, addListener throws,
+            // before it adds the DOM listener. Before, it only logged, and the
+            // listener worked with warn (report-only header) and failed in
+            // the browser with strict
+            assertThrown("sn6");
+            target("sn6").press("u");
+            page.waitForTimeout(1000);
+            assertThrown("sn6");
         } else {
-            assertStaysEmpty("sn6");
+            target("sn6").press("a");
+            target("sn6").press("u");
+            assertThat(result("sn6")).hasText("SN6:SN7:u");
         }
-        // No check of the UIDL: the expressions are always sent, as the keys
-        // of the listener settings. When the bundle lacks the function the
-        // client compiles the key (#27000, #27023), which a CSP without
-        // unsafe-eval blocks. In warn mode the header is only report-only, so
-        // today this case works with warn, unlike the other cases
+        // The filter is the key of the listener settings, so it is in a UIDL
+        // response exactly when the DOM listener was added: no listener is
+        // left behind when addListener throws
+        assertSent("/* SN6: */", !REFUSED);
+        if (STRING_MODE) {
+            // vaadin/flow#28104: sent as plain expressions, so the client
+            // does not warn that the bundle lacks them, and the server logs
+            // nothing (DomEvent Javadoc)
+            assertNoConsoleMessage(consoleWarnings,
+                    "No JavaScript in the bundle for the @EventData value or @DomEvent filter");
+            assertNotReported("UnbundledKeyEvent");
+        }
     }
 
     @Test
@@ -458,12 +507,13 @@ class StringFallbackIT {
         }
         page.waitForTimeout(1000);
         if (REFUSED) {
-            // The snippets throw, while @DomEvent/@EventData are still only
-            // logged (out of scope for vaadin/flow#27885)
+            // The snippets throw, and since vaadin/flow#28104 so does the
+            // @DomEvent/@EventData listener, which before was only logged
             assertThrown("sn1");
             assertThrown("sn3");
+            assertThrown("sn6");
             assertNotReported("UnbundledSnippets");
-            assertReported("UnbundledKeyEvent");
+            assertNotReported("UnbundledKeyEvent");
             return;
         }
         for (String name : List.of("UnbundledSnippets", "UnbundledKeyEvent")) {
@@ -475,7 +525,104 @@ class StringFallbackIT {
         }
     }
 
+    // Snippets sent as their source (vaadin/flow#28104)
+
+    @Test
+    void sn10_variadicSnippet() {
+        // The source the server sends declares the last parameter as rest
+        // parameter, as the bundled function does
+        definitionCall("sn10a", "function ($0, ...$1)", "SN10:p:2:a|b:B-call");
+        definitionCall("sn10b", "'SN10:' + $0", "SN10:p:0::B-call");
+    }
+
+    @Test
+    void sn10c_spreadRestParameter() {
+        // The form of SnippetView in the root app: the rest parameter $1
+        // is an array, spread into a new array with $0
+        definitionCall("sn10c", "'SN10c:' + [$0, ...$1]", "SN10c:p|a|b");
+        definitionCall("sn10d", "'SN10c:' + [$0, ...$1]", "SN10c:p");
+    }
+
+    @Test
+    void sn11_thisOfSnippet() {
+        // The bundled function is strict code. Compiled from a string, the
+        // snippet must be strict code too, so `this` stays undefined
+        definitionCall("sn11", "'SN11:' + (this", "SN11:undefined");
+    }
+
+    @Test
+    void sn12_eventDataThatDoesNotCompile() throws IOException {
+        assumeProdOnly();
+        // Never in the bundle, so it depends only on the CSP mode
+        boolean off = "off".equals(CSP);
+        run("sn12");
+        if (off) {
+            target("sn12").press("k");
+            // The value that does not compile is null, and the event is
+            // still sent, with the other value
+            assertThat(result("sn12")).hasText("SN12:null/SN2:k:ok");
+            assertConsoleMessage(consoleErrors,
+                    "Could not compile the JavaScript of a snippet");
+            // The server does not parse JavaScript, so nothing is logged
+            assertNotReported("UnbundledBrokenSnippets");
+        } else {
+            assertThrown("sn12");
+        }
+        assertSent("'SN12:' + ;", off);
+    }
+
+    @Test
+    void sn13a_functionThatDoesNotCompileNotCalled() {
+        assumeProdOnly();
+        boolean off = "off".equals(CSP);
+        run("sn13a");
+        if (off) {
+            // Decoding the function does not throw, so a call that gets it
+            // but does not call it works
+            assertThat(target("sn13a")).hasText("SN13:decoded");
+        } else {
+            assertThrown("sn13a");
+            assertStaysNotRun("sn13a");
+        }
+        assertSent("'SN13:' + ;", off);
+    }
+
+    @Test
+    void sn13b_functionThatDoesNotCompileCalled() {
+        assumeProdOnly();
+        boolean off = "off".equals(CSP);
+        run("sn13b");
+        if (off) {
+            // Calling it throws the error of compiling, which the call
+            // catches
+            assertThat(target("sn13b")).hasText("SN13:compile error");
+        } else {
+            assertThrown("sn13b");
+            assertStaysNotRun("sn13b");
+        }
+        assertSent("'SN13:' + ;", off);
+    }
+
     // Helpers
+
+    private static void assumeProdOnly() {
+        Assumptions.assumeTrue(PROD_ONLY,
+                "Needs the add-on and the app built with -Pprod-only");
+    }
+
+    private void assertConsoleMessage(List<String> messages, String text) {
+        page.waitForTimeout(300);
+        assertTrue(messages.stream().anyMatch(m -> m.contains(text)),
+                "no browser console message with '" + text + "' in "
+                        + messages);
+    }
+
+    private void assertNoConsoleMessage(List<String> messages, String text) {
+        page.waitForTimeout(300);
+        assertFalse(messages.stream().anyMatch(m -> m.contains(text)),
+                "browser console message with '" + text + "' in "
+                        + messages);
+    }
 
     /** Whether a call that can run without the bundle must work. */
     private static boolean expectWorks() {
