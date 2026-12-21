@@ -1,5 +1,11 @@
 package org.vaadin.example.stringfallback;
 
+import org.vaadin.example.PageHelp;
+import org.vaadin.example.PageHelp.CaseGroup;
+import org.vaadin.example.PageHelp.SetupOption;
+import org.vaadin.example.Setup;
+
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +27,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.router.Route;
 
+
 /**
  * Cases of vaadin/flow#27884: calls of JavaScript definitions that the
  * production bundle lacks. The definitions are in the add-on package
@@ -29,8 +36,8 @@ import com.vaadin.flow.router.Route;
  * <p>
  * The header says how the application runs ({@link Setup}). Each row says what
  * Run does, what to expect in this setup ({@link CaseSpec}), and, after Run,
- * whether that happened ({@link VerdictJs}): green "as expected", red
- * "differs". The expectations are those of the design of #27884, as
+ * whether that happened ({@link VerdictJs}): green "PASS: as expected", red
+ * "FAIL: differs". The expectations are those of the design of #27884, as
  * {@code StringFallbackIT} checks them, so older Flow versions show red rows.
  * <p>
  * Each row has a target ({@code #<id>-target}, focusable for the key cases), a
@@ -45,7 +52,7 @@ import com.vaadin.flow.router.Route;
 @Uses(BundledParentJs.class)
 @Uses(BundledTwinJs.class)
 @Uses(BundledCallerJs.class)
-public class StringFallbackView extends Div {
+public class StringFallbackView extends Div implements PageHelp {
 
     static final String CASES = "com.acme.addon.unbundled.UnbundledCases";
 
@@ -59,10 +66,7 @@ public class StringFallbackView extends Div {
         Setup setup = Setup.current();
 
         add(new H2("Definitions the bundle lacks (vaadin/flow#27884)"));
-        Paragraph setupLine = new Paragraph(setup.describe());
-        setupLine.setId("setup");
-        setupLine.getStyle().set("font-weight", "bold");
-        add(setupLine);
+        add(setupLine(setup));
         add(new Paragraph("Press Run on a row and compare with Expected. The"
                 + " verdict turns green when the box and the result show what"
                 + " is expected, and red when they still differ two seconds"
@@ -87,6 +91,47 @@ public class StringFallbackView extends Div {
                         id.toUpperCase(Locale.ROOT) + " (add-on profile case)",
                         "see UnbundledCases", 27884, s -> null), null,
                         status)));
+    }
+
+    /**
+     * Which of the setups of this page runs now. The help of the menu lists
+     * all of them.
+     */
+    private Paragraph setupLine(Setup setup) {
+        int index = 0;
+        String text = null;
+        for (SetupOption option : Scenarios.SETUPS) {
+            index++;
+            if (option.matches(setup)) {
+                text = "Running now: " + option.name() + ", setup " + index
+                        + " of " + Scenarios.SETUPS.size()
+                        + " for this page.";
+                break;
+            }
+        }
+        if (text == null) {
+            text = "Running now: none of the " + Scenarios.SETUPS.size()
+                    + " setups for this page (" + setup.describe() + ").";
+        }
+        Paragraph line = new Paragraph(text);
+        line.setId("setup");
+        line.getStyle().set("font-weight", "bold");
+        return line;
+    }
+
+    @Override
+    public List<CaseGroup> caseGroups() {
+        return Scenarios.GROUPS;
+    }
+
+    @Override
+    public List<SetupOption> setups() {
+        return Scenarios.SETUPS;
+    }
+
+    @Override
+    public String setupsNote() {
+        return Scenarios.NOTE;
     }
 
     private static Div row(CaseSpec spec, Expectation expected,

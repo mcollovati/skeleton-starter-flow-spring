@@ -1,4 +1,4 @@
-package org.vaadin.example.stringfallback;
+package org.vaadin.example;
 
 import java.util.Locale;
 
@@ -6,8 +6,9 @@ import com.vaadin.flow.function.DeploymentConfiguration;
 import com.vaadin.flow.server.VaadinService;
 
 /**
- * How the application runs, which decides what each case of
- * {@link StringFallbackView} is expected to do.
+ * How the application runs: production or development mode, CSP mode, and the
+ * profiles that the build used. It decides what the cases of a view are
+ * expected to do, and {@link HelpDialog} shows it.
  *
  * @param productionMode
  *            whether the application runs in production mode
@@ -21,10 +22,10 @@ import com.vaadin.flow.server.VaadinService;
  * @param requiresBundle
  *            whether the add-on has the cases of the profile requires-bundle
  */
-record Setup(boolean productionMode, String csp, boolean usesFix,
+public record Setup(boolean productionMode, String csp, boolean usesFix,
         boolean prodOnly, boolean requiresBundle) {
 
-    static Setup current() {
+    public static Setup current() {
         DeploymentConfiguration configuration = VaadinService.getCurrent()
                 .getDeploymentConfiguration();
         return new Setup(configuration.isProductionMode(),
@@ -45,7 +46,7 @@ record Setup(boolean productionMode, String csp, boolean usesFix,
         }
     }
 
-    boolean off() {
+    public boolean off() {
         return "off".equals(csp);
     }
 
@@ -53,27 +54,27 @@ record Setup(boolean productionMode, String csp, boolean usesFix,
      * The bundle has the definitions: uses-fix, or development mode, where
      * the dev bundle has every definition.
      */
-    boolean bundled() {
+    public boolean bundled() {
         return usesFix || !productionMode;
     }
 
     /** The bundle lacks the definitions, and the CSP mode allows strings. */
-    boolean stringMode() {
+    public boolean stringMode() {
         return !bundled() && off();
     }
 
     /** The bundle lacks the definitions, and the CSP mode refuses strings. */
-    boolean refused() {
+    public boolean refused() {
         return !bundled() && !off();
     }
 
     /** A call that can run without the bundle works. */
-    boolean works() {
+    public boolean works() {
         return bundled() || off();
     }
 
     /** Describes the setup in one sentence. */
-    String describe() {
+    public String describe() {
         if (!productionMode) {
             return "Development mode. The dev bundle has every definition, so"
                     + " the expectations are those of uses-fix. StringFallbackIT"

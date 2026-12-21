@@ -1241,18 +1241,25 @@ above. The `uses-fix` profile names them with `@Uses`, and then the bundle
 has them. Each row of the view has a target, a Run button and a result.
 
 To check a Flow version by hand, open `/string-fallback` and press Run on
-each row. The header says how the application runs (production or
-development mode, CSP mode, `uses-fix`, add-on profiles). Each row says what
-Run does, links the issue, and says what to expect in that setup; some rows
-also say what to check outside the page (server log, browser console). After
-Run, the row shows a verdict: green "as expected" when the box and the result
-show the expected text, red "differs" when they still do not two seconds
-after Run or a key press. Rows that need a key say which one. The
-expectations are those of the design of #27884 (vaadin/flow#28104 and
-later), so older Flow versions show red rows. They are in `CaseSpec`, next
-to the cases; `StringFallbackIT` checks the same things on its own, so keep
-both in step. With `uses-fix`, open `/uses-fix` first and go to the page
-through the menu: the modules of N1 load only with that view (#27821).
+each row. The line below the title says which of the eight setups of the
+page runs now. Each row says what Run does, links the issue, and says what
+to expect in that setup; some rows also say what to check outside the page
+(server log, browser console). After Run, the row shows a verdict: green
+(PASS) when the box and the result show the expected text, red (FAIL) when
+they still do not two seconds after Run or a key press. Rows that need a
+key say which one. The expectations are those of the design of #27884
+(vaadin/flow#28104 and later), so older Flow versions show red rows. They
+are in `CaseSpec`, next to the cases; `StringFallbackIT` checks the same
+things on its own, so keep both in step. With `uses-fix`, open `/uses-fix`
+first and go to the page through the menu: the modules of N1 load only with
+that view (#27821).
+
+The "? Help for this page" button at the top of the menu opens a help
+dialog: how the application runs, the groups of
+cases in a few sentences, and the eight setups that together cover every
+expectation, with the commands to build and start each one (`Scenarios`).
+Any view can provide such help by implementing `PageHelp`; the others show
+only how the application runs.
 
 `StringFallbackIT` checks each case. It also reads the UIDL responses, to
 see whether the JavaScript itself was sent, and the server log, for the

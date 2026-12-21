@@ -11,6 +11,7 @@ import org.vaadin.example.stringfallback.StringFallbackView;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasElement;
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.html.NativeButton;
 import com.vaadin.flow.component.html.Nav;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.router.Layout;
@@ -20,17 +21,26 @@ import com.vaadin.flow.router.RouterLink;
 
 /**
  * A menu on the left with every use case, used by all routes through
- * {@link Layout}. Only Flow HTML components, so the menu works with any Flow
- * build that the tests run on.
+ * {@link Layout}, and a button that opens the {@link HelpDialog} of the view
+ * shown. Only Flow HTML components, so the menu works with any Flow build that
+ * the tests run on.
  */
 @Layout
 public class MainLayout extends Div implements RouterLayout {
 
     private final Div content = new Div();
 
+    private final HelpDialog help = new HelpDialog();
+
+    private Component currentView;
+
     public MainLayout() {
         Nav menu = new Nav();
         menu.addClassName("menu");
+        NativeButton helpButton = new NativeButton("? Help for this page",
+                event -> openHelp());
+        helpButton.setId("help-open");
+        menu.add(helpButton);
         menu.add(group("Add-on CSP fallbacks (#26153)"));
         menu.add(link("Cases 1-15", CasesView.class));
         menu.add(link("AutoFocus without catching", PlainView.class));
@@ -69,7 +79,15 @@ public class MainLayout extends Div implements RouterLayout {
 
         content.addClassName("content");
         addClassName("main-layout");
-        add(menu, content);
+        add(menu, content, help);
+    }
+
+    /**
+     * Opens the help for the view shown now: how the application runs, and
+     * for a {@link PageHelp} view its cases and setups.
+     */
+    public void openHelp() {
+        help.open(currentView);
     }
 
     private static Paragraph group(String title) {
@@ -86,6 +104,8 @@ public class MainLayout extends Div implements RouterLayout {
     @Override
     public void showRouterLayoutContent(HasElement view) {
         content.getElement().removeAllChildren();
+        help.close();
+        currentView = view instanceof Component component ? component : null;
         if (view != null) {
             content.getElement().appendChild(view.getElement());
         }

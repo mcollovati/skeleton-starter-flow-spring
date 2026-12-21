@@ -41,9 +41,9 @@ record Expectation(String description, String targetPattern,
      */
     static Expectation thrown(String definition) {
         return new Expectation(
-                "result shows «failed: java.lang.IllegalStateException:"
-                        + " com.acme.addon.unbundled." + definition
-                        + NOT_INCLUDED + " …»; nothing runs in the browser",
+                "result shows «failed: java.lang.IllegalStateException: …"
+                        + definition + " declares JavaScript that was not"
+                        + " included …»; nothing runs in the browser",
                 "", "^" + escape("failed: java.lang.IllegalStateException: "
                         + "com.acme.addon.unbundled." + definition
                         + NOT_INCLUDED),

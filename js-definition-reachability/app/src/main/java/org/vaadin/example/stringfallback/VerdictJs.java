@@ -42,13 +42,13 @@ public interface VerdictJs extends JsInvokers {
               if (!actedAt) {
                 show('idle', 'not run yet');
               } else if (matches()) {
-                show('ok', '\\u2714 as expected');
+                show('ok', 'PASS: as expected');
               } else if (keyHint && !keyed) {
                 show('wait', 'now press ' + keyHint + ' in the box');
               } else if (Date.now() - actedAt < 2000) {
                 show('wait', '\\u2026 waiting');
               } else {
-                show('bad', '\\u2718 differs: box \\u00ab' + target.textContent
+                show('bad', 'FAIL: differs, box \\u00ab' + target.textContent
                     + '\\u00bb, result \\u00ab' + result.textContent + '\\u00bb');
               }
             };

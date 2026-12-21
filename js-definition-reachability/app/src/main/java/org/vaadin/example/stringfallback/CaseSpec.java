@@ -1,5 +1,7 @@
 package org.vaadin.example.stringfallback;
 
+import org.vaadin.example.Setup;
+
 import static org.vaadin.example.stringfallback.Expectation.box;
 import static org.vaadin.example.stringfallback.Expectation.nothing;
 import static org.vaadin.example.stringfallback.Expectation.result;
