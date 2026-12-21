@@ -1,4 +1,5 @@
 /target/
+/plain-servlet/target/
 .idea/
 .vscode/
 .settings
