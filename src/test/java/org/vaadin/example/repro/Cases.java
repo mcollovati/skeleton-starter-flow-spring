@@ -20,15 +20,10 @@ import static org.vaadin.example.repro.ProductionModeCases.r;
  * #28111. The expected results for {@code pr} differ only where the PR
  * documents a change: with a build value, a different runtime value is ignored
  * and one error is logged. Without a build value, the PR must behave like
- * {@code main}.
+ * {@code main}, except that a package-prefixed system property alone now
+ * sets the production mode of the servlet (accepted change).
  */
 final class Cases {
-
-    static final String ORDER_NOTE = "known difference: order of the runtime "
-            + "sources, https://github.com/vaadin/flow/pull/28111#issuecomment-7909786691";
-
-    static final String PACKAGE_NOTE = "not decided: a package-prefixed "
-            + "system property alone";
 
 
     static final Source SYSTEM_PROPERTY = new Source("sys",
@@ -76,22 +71,22 @@ final class Cases {
         for (Source source : List.of(PACKAGE_PROPERTY,
                 PACKAGE_PROPERTY_LOWER)) {
             cases.add(c("n", Build.NONE, source, "true").expect(
-                    r(false, false), r(false, false), PACKAGE_NOTE));
+                    r(false, false), r(false, true)));
         }
 
         // --- No build value, two sources: the order of the sources.
         cases.add(c("o-sys-arg", Build.NONE)
                 .sys("vaadin.productionMode", "false")
                 .arg("--vaadin.productionMode=true")
-                .expect(r(false, false), r(false, false), ORDER_NOTE));
+                .expect(r(false, false), r(false, false)));
         cases.add(c("o-prop-init", Build.NONE)
                 .prop("vaadin.productionMode", "true")
                 .sys("repro.servlet-init.productionMode", "false")
-                .expect(r(true, true), r(true, true), ORDER_NOTE));
+                .expect(r(true, true), r(true, true)));
         cases.add(c("o-env-init", Build.NONE)
                 .env("VAADIN_PRODUCTIONMODE", "true")
                 .sys("repro.servlet-init.productionMode", "false")
-                .expect(r(true, true), r(true, true), ORDER_NOTE));
+                .expect(r(true, true), r(true, true)));
         cases.add(c("o-sys-init", Build.NONE)
                 .sys("vaadin.productionMode", "true")
                 .sys("repro.servlet-init.productionMode", "false")

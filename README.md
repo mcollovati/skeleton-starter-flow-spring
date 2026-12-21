@@ -36,16 +36,11 @@ Each case has two expected results:
 - `main`: Flow `main` before the PR (vaadin/flow@9ceca0d702). All cases pass.
 - `pr`: the PR. It differs from `main` only where the PR documents a change:
   with a build value, a different runtime value is ignored, and exactly one
-  error is logged. Without a build value, it is the same as `main`.
-
-Cases with a note are expected to fail on the PR today:
-
-- `known difference: order of the runtime sources`: without a build value, the
-  PR changes which source wins in Spring. See the
-  [review comment](https://github.com/vaadin/flow/pull/28111#issuecomment-7909786691).
-- `not decided: a package-prefixed system property alone`: before the PR,
-  `-D<servlet package>.productionMode` was read only when the servlet also had a
-  `productionMode` init parameter. With the PR, it is also used alone.
+  error is logged. Without a build value, it is the same as `main`, with one
+  accepted change: a package-prefixed system property alone
+  (`-D<servlet package>.productionMode`) now sets the production mode of the
+  servlet. Before the PR, it was read only when the servlet also had a
+  `productionMode` init parameter (cases `n-pkg` and `n-pkg-lower`).
 
 ## How to run
 
@@ -69,7 +64,6 @@ Options:
 
 - `-Dcases=<regex>`: run only the cases whose id matches, for example
   `-Dcases='t-.*'`.
-- `-DskipKnown=true`: with `-Dexpect=pr`, skip the cases with a note.
 
 The log of each case is in `target/repro-logs/<expect>/<case>.log`, and a
 summary in `target/repro-logs/<expect>/results.md`.
@@ -91,20 +85,29 @@ the build. `-lower` means the name in lower case.
 | Plain servlet | `main` vaadin/flow@9ceca0d702 | 30 | 30 | 0 |
 | Spring Boot | PR vaadin/flow@86b54dd3bf | 41 | 36 | 5 |
 | Plain servlet | PR vaadin/flow@86b54dd3bf | 30 | 28 | 2 |
+| Spring Boot | PR vaadin/flow@60b630f898 | 41 | 41 | 0 |
+| Plain servlet | PR vaadin/flow@60b630f898 | 30 | 30 | 0 |
 
 All cases for the documented change pass on the PR, in Spring Boot and in the
 servlet container: with build value `true` or `false`, a different value from
 any source is ignored and logs exactly one error, and the same value or a
 servlet that is not a Vaadin servlet logs nothing.
 
-All failures on the PR are cases with a note:
+The cases where the PR differs from `main` without a build value:
 
-| Project | Case | Settings | `main` | PR |
-| --- | --- | --- | --- | --- |
-| Spring Boot | `o-sys-arg` | `-Dvaadin.productionMode=false`, `--vaadin.productionMode=true` | app=false, servlet=false | app=true, servlet=true |
-| Spring Boot | `o-prop-init` | `application.properties` `vaadin.productionMode=true`, servlet init parameter `false` | app=true, servlet=true | app=true, servlet=false |
-| Spring Boot | `o-env-init` | `VAADIN_PRODUCTIONMODE=true`, servlet init parameter `false` | app=true, servlet=true | app=true, servlet=false |
-| Spring Boot | `n-pkg`, `n-pkg-lower` | `-Dcom.vaadin.flow.spring.productionMode=true` (also lower case) | app=false, servlet=false | app=false, servlet=true |
-| Plain servlet | `n-pkg`, `n-pkg-lower` | `-Dorg.vaadin.example.plain.productionMode=true` (also lower case) | app=false, servlet=false | app=false, servlet=true |
+- The three `o-` cases failed on vaadin/flow@86b54dd3bf, because the PR changed
+  the order of the runtime sources (see the [review comment](https://github.com/vaadin/flow/pull/28111#issuecomment-7909786691)).
+  vaadin/flow@60b630f898 keeps the order of `main`.
+- `n-pkg` and `n-pkg-lower`: the package-prefixed system property alone now
+  sets the servlet mode. This change is accepted, and the `pr` expected result
+  has it. The first two runs counted these cases as failures.
+
+| Project | Case | Settings | `main` | PR @86b54dd3bf | PR @60b630f898 |
+| --- | --- | --- | --- | --- | --- |
+| Spring Boot | `o-sys-arg` | `-Dvaadin.productionMode=false`, `--vaadin.productionMode=true` | app=false, servlet=false | app=true, servlet=true | same as `main` |
+| Spring Boot | `o-prop-init` | `application.properties` `vaadin.productionMode=true`, servlet init parameter `false` | app=true, servlet=true | app=true, servlet=false | same as `main` |
+| Spring Boot | `o-env-init` | `VAADIN_PRODUCTIONMODE=true`, servlet init parameter `false` | app=true, servlet=true | app=true, servlet=false | same as `main` |
+| Spring Boot | `n-pkg`, `n-pkg-lower` | `-Dcom.vaadin.flow.spring.productionMode=true` (also lower case) | app=false, servlet=false | app=false, servlet=true | app=false, servlet=true |
+| Plain servlet | `n-pkg`, `n-pkg-lower` | `-Dorg.vaadin.example.plain.productionMode=true` (also lower case) | app=false, servlet=false | app=false, servlet=true | app=false, servlet=true |
 
 No case logged an error without a build value.

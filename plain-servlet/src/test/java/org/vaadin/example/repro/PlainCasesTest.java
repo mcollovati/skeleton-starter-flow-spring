@@ -14,12 +14,10 @@ import static org.vaadin.example.repro.ProductionModeCases.r;
  * #28111. The expected results for {@code pr} differ only where the PR
  * documents a change: with a build value, a different runtime value is ignored
  * and one error is logged. Without a build value, the PR must behave like
- * {@code main}.
+ * {@code main}, except that a package-prefixed system property alone now
+ * sets the production mode of the servlet (accepted change).
  */
 class PlainCasesTest extends ProductionModeCases {
-
-    static final String PACKAGE_NOTE = "not decided: a package-prefixed "
-            + "system property alone";
 
     static final Source SYSTEM_PROPERTY = new Source("sys",
             (c, v) -> c.sys("vaadin.productionMode", v));
@@ -59,7 +57,7 @@ class PlainCasesTest extends ProductionModeCases {
         for (Source source : List.of(PACKAGE_PROPERTY,
                 PACKAGE_PROPERTY_LOWER)) {
             cases.add(c("n", Build.NONE, source, "true").expect(
-                    r(false, false), r(false, false), PACKAGE_NOTE));
+                    r(false, false), r(false, true)));
         }
         // A servlet that is not a Vaadin servlet has no effect
         cases.add(c("n", Build.NONE, OTHER_SERVLET_PARAMETER, "true")
