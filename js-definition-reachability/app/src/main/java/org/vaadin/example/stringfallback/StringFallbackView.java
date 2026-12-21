@@ -1,16 +1,18 @@
 package org.vaadin.example.stringfallback;
 
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import com.acme.addon.unbundled.BundledCallerJs;
 import com.acme.addon.unbundled.BundledParentJs;
 import com.acme.addon.unbundled.BundledTwinJs;
 
 import com.vaadin.flow.component.dependency.Uses;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.NativeButton;
@@ -23,13 +25,18 @@ import com.vaadin.flow.router.Route;
  * Cases of vaadin/flow#27884: calls of JavaScript definitions that the
  * production bundle lacks. The definitions are in the add-on package
  * {@code com.acme.addon.unbundled}, and this view gets to them only through
- * {@code UnbundledCases}, loaded by its name. See the README for what each
- * case expects in each CSP mode.
+ * {@code UnbundledCases}, loaded by its name.
+ * <p>
+ * The header says how the application runs ({@link Setup}). Each row says what
+ * Run does, what to expect in this setup ({@link CaseSpec}), and, after Run,
+ * whether that happened ({@link VerdictJs}): green "as expected", red
+ * "differs". The expectations are those of the design of #27884, as
+ * {@code StringFallbackIT} checks them, so older Flow versions show red rows.
  * <p>
  * Each row has a target ({@code #<id>-target}, focusable for the key cases), a
- * button ({@code #<id>-run}) and a result ({@code #<id>-result}). The first
- * child of a row is its label ({@code #<id>-label}), which S8 passes as an
- * element.
+ * button ({@code #<id>-run}), a result ({@code #<id>-result}) and a verdict
+ * ({@code #<id>-verdict}). The first child of a row is its label
+ * ({@code #<id>-label}), which S8 passes as an element.
  * <p>
  * The three {@code Bundled*} definitions are named here with {@code @Uses}, so
  * the bundle carries them.
@@ -42,66 +49,53 @@ public class StringFallbackView extends Div {
 
     static final String CASES = "com.acme.addon.unbundled.UnbundledCases";
 
-    private static final Map<String, String> ROWS = new LinkedHashMap<>();
-
-    static {
-        ROWS.put("s1", "S1 @JsExpression with a string argument");
-        ROWS.put("s2", "S2 no arguments");
-        ROWS.put("s3a", "S3 varargs with values");
-        ROWS.put("s3b", "S3 varargs without values");
-        ROWS.put("s4", "S4 JavaScriptResult<Integer>");
-        ROWS.put("s4b", "S4b JavaScriptResult<record>");
-        ROWS.put("s5", "S5 await");
-        ROWS.put("s6", "S6 JavaScript throws");
-        ROWS.put("s7", "S7 shorthand method (prepend)");
-        ROWS.put("s8a", "S8 Element argument");
-        ROWS.put("s8b", "S8 null Element argument");
-        ROWS.put("s9", "S9 Page.executeJs(Class): this");
-        ROWS.put("s10", "S10 trailing line comment");
-        ROWS.put("s11", "S11 two calls in one round trip");
-        ROWS.put("s12", "S12 sub-interface of a bundled definition");
-        ROWS.put("s13", "S13 same JavaScript as a bundled definition");
-        // S15 comes from the add-on profile prod-only
-        ROWS.put("s15b", "S15b import() with an absolute URL and @vite-ignore");
-        ROWS.put("s16", "S16 import() with a ./ path (fails unbundled)");
-        ROWS.put("n1", "N1 @JsDefinitionImport");
-        ROWS.put("n2", "N2 parent with @JsDefinitionImport");
-        ROWS.put("n3", "N3 definition with an execution context method");
-        ROWS.put("sn1", "SN1 DomEventFilter snippet (press x)");
-        ROWS.put("sn2", "SN2 DomEventData snippet (press a key)");
-        ROWS.put("sn3", "SN3 JsFunction snippet to a bundled call");
-        ROWS.put("sn4", "SN4 JsFunction snippet to an unbundled call");
-        ROWS.put("sn5", "SN5 addJsInitializer(JsFunction)");
-        ROWS.put("sn6", "SN6/SN7 @DomEvent filter and @EventData (press u)");
-        ROWS.put("sn8", "SN8 snippet in a static field (run twice)");
-        ROWS.put("sn9", "SN9 snippet in a static field, class initialized outside a request");
-        ROWS.put("sn10a", "SN10 variadic JsFunction snippet with values");
-        ROWS.put("sn10b", "SN10 variadic JsFunction snippet without values");
-        ROWS.put("sn10c", "SN10c [$0, ...$1].join(separator) with values");
-        ROWS.put("sn10d", "SN10c [$0, ...$1].join(separator) without values");
-        ROWS.put("sn11", "SN11 this of a JsFunction snippet");
-        // SN12 and SN13 come from the add-on profile prod-only too
-    }
-
     public StringFallbackView() {
-        add(new H2("Definitions the bundle lacks (vaadin/flow#27884)"));
-        Paragraph status = new Paragraph();
-        status.setId("status");
-        add(status);
-        ROWS.forEach((id, label) -> add(row(id, label, status)));
-        // Cases of add-on profiles, such as R1 of requires-bundle
+        Map<String, BiConsumer<Element, Consumer<String>>> cases;
         try {
-            load().keySet().stream().filter(id -> !ROWS.containsKey(id))
-                    .forEach(id -> add(row(id, id.toUpperCase(Locale.ROOT)
-                            + " (add-on profile case)", status)));
+            cases = load();
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
+        Setup setup = Setup.current();
+
+        add(new H2("Definitions the bundle lacks (vaadin/flow#27884)"));
+        Paragraph setupLine = new Paragraph(setup.describe());
+        setupLine.setId("setup");
+        setupLine.getStyle().set("font-weight", "bold");
+        add(setupLine);
+        add(new Paragraph("Press Run on a row and compare with Expected. The"
+                + " verdict turns green when the box and the result show what"
+                + " is expected, and red when they still differ two seconds"
+                + " after Run or a key press. Expectations are those of"
+                + " vaadin/flow#28104 and later; see the README of"
+                + " js-definition-reachability for the results of each Flow"
+                + " version."));
+        Paragraph status = new Paragraph();
+        status.setId("status");
+        add(status);
+
+        Set<String> known = CaseSpec.ALL.stream().map(CaseSpec::id)
+                .collect(Collectors.toSet());
+        for (CaseSpec spec : CaseSpec.ALL) {
+            // Cases of profiles exist only when the add-on has them
+            if (cases.containsKey(spec.id())) {
+                add(row(spec, spec.expected().apply(setup), status));
+            }
+        }
+        cases.keySet().stream().filter(id -> !known.contains(id))
+                .forEach(id -> add(row(new CaseSpec(id,
+                        id.toUpperCase(Locale.ROOT) + " (add-on profile case)",
+                        "see UnbundledCases", 27884, s -> null), null,
+                        status)));
     }
 
-    private static Div row(String id, String label, Paragraph status) {
-        Span name = new Span(label);
+    private static Div row(CaseSpec spec, Expectation expected,
+            Paragraph status) {
+        String id = spec.id();
+        Span name = new Span(spec.title());
         name.setId(id + "-label");
+        name.getStyle().set("font-weight", "bold").set("min-width", "22em")
+                .set("display", "inline-block");
         Div target = new Div("Not run");
         target.setId(id + "-target");
         target.getElement().setAttribute("tabindex", "0");
@@ -110,6 +104,7 @@ public class StringFallbackView extends Div {
                 .set("border", "1px solid gray");
         Span result = new Span();
         result.setId(id + "-result");
+        result.getStyle().set("margin-left", "1em");
         NativeButton run = new NativeButton("Run", event -> {
             Consumer<String> setResult = result::setText;
             try {
@@ -120,8 +115,41 @@ public class StringFallbackView extends Div {
             }
         });
         run.setId(id + "-run");
-        Div row = new Div(name, target, run, result);
-        row.getStyle().set("margin", "0.3em 0");
+
+        Div details = new Div();
+        details.getStyle().set("flex-basis", "100%").set("margin-left", "1em")
+                .set("font-size", "smaller");
+        Anchor issue = new Anchor(
+                "https://github.com/vaadin/flow/issues/" + spec.issue(),
+                "vaadin/flow#" + spec.issue());
+        issue.setTarget("_blank");
+        details.add(new Div(new Span("What: " + spec.what() + " ("), issue,
+                new Span(")")));
+        Span verdict = new Span();
+        verdict.setId(id + "-verdict");
+        if (expected == null) {
+            details.add(new Div("Expected: see the README"));
+        } else {
+            details.add(new Div(new Span("Expected: "
+                    + expected.description() + " \u2014 "), verdict));
+            if (!expected.alsoCheck().isEmpty()) {
+                Div also = new Div("Also check: " + expected.alsoCheck());
+                also.getStyle().set("font-style", "italic");
+                details.add(also);
+            }
+        }
+
+        Div row = new Div(name, target, run, result, details);
+        row.getStyle().set("display", "flex").set("flex-wrap", "wrap")
+                .set("align-items", "center").set("padding", "0.4em 0")
+                .set("border-bottom", "1px solid #ddd");
+        if (expected != null) {
+            row.getElement().executeJs(VerdictJs.class).watch(
+                    target.getElement(), result.getElement(),
+                    run.getElement(), verdict.getElement(),
+                    expected.targetPattern(), expected.resultPattern(),
+                    expected.keyHint());
+        }
         return row;
     }
 
