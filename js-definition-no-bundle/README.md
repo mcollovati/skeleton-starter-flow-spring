@@ -494,3 +494,10 @@ NullPointerException:
 ```
 redefine rejected: Cannot invoke "com.vaadin.flow.js.JsExpression.value()" because the return value of "java.lang.reflect.Method.getAnnotation(java.lang.Class)" is null; escalating to restart
 ```
+
+### Results (2026-12-22, 1631feeea3)
+
+All runs pass on #28107 at 1631feeea3 (`rb-dev-off`, `rb-dev-strict`,
+`rb-control-off`, `rb-prod-off`, `rb-hotswap`, `rb-hotswap-add` with
+H6-H12). H12: removing the method now restarts with the real reason
+("attempted to delete a method"), without the NullPointerException.
