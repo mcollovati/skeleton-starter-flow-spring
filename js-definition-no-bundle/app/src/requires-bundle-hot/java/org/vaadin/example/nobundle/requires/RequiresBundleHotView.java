@@ -89,6 +89,20 @@ public class RequiresBundleHotView extends Div implements PageHelp {
         void mark();
     }
 
+    /**
+     * H12: the script adds a method without {@code @JsExpression} at the
+     * marker comment, which a fallback interface can not have. The dev loop
+     * must report it like any other mistake, not fail on it, and must apply
+     * the fix once the method is removed.
+     */
+    @JsDefinition
+    @JsStringFallback
+    public interface HotShorthandFallbackJs extends JsInvokers {
+        @JsExpression("this.textContent = 'H12:ok';")
+        void mark();
+        // H12-method
+    }
+
     public RequiresBundleHotView() {
         add(new H2("Adding requiresBundle by hotswap (vaadin/flow#28107)"));
         add(new Paragraph("Start in development mode with CSP off and no"
@@ -136,6 +150,14 @@ public class RequiresBundleHotView extends Div implements PageHelp {
                 Expectation.box("H11:ok"),
                 "as a string; the hotswap must not log a warning",
                 box -> box.getElement().executeJs(HotFallbackJs.class)
+                        .mark()));
+        add(CaseRow.of("h12", "H12 shorthand method added to a fallback",
+                "HotShorthandFallbackJs.mark; the script adds void blur();"
+                        + " to the interface, then removes it",
+                Expectation.box("H12:ok"),
+                "the dev loop reports the mistake and recovers when it is"
+                        + " removed",
+                box -> box.getElement().executeJs(HotShorthandFallbackJs.class)
                         .mark()));
     }
 

@@ -417,6 +417,7 @@ string the browser throws `ReferenceError: VITE_ENABLED is not defined`.
 | H8 | the attribute added with `apply --no-restart` (as an IDE hotswap) | the server warns that a restart is needed |
 | H10 | the same, the attribute added in a parent interface in its own file | the warning names the definition that extends it |
 | H11 | a `@JsStringFallback` definition hotswapped with only a constant changed | no warning |
+| H12 | `void blur();` (no `@JsExpression`) added to a `@JsStringFallback` interface, then removed | the dev loop does not fail inside, and recovers |
 
 The attribute does not exist before #28107. For an older Flow the script
 compiles the classes against #28107 (`COMPILE_MAVEN_ARGS`) and runs them on
@@ -474,3 +475,22 @@ main at 1b853ef5a2:
   function id, which `requiresBundle` does not change, and the definition
   that extends it is not fingerprinted again since its class did not change.
   Also fails when run right after startup.
+
+### Results (2026-12-22, 946b29ff4f)
+
+| Run | #28107 |
+|---|---|
+| `rb-dev-off`, `rb-dev-strict`, `rb-control-off`, `rb-prod-off` | pass |
+| `rb-hotswap` (H5) | pass |
+| `rb-hotswap-add` (H6-H12) | H6-H11 pass (H9 and H11 fixed); **H12 FAILS** |
+
+H12: adding the method restarts, as the JVM can not add a method by
+hotswap. Removing it again fails in the dev loop's fingerprint of the
+interface, before the redefine: `JsStringFallbacks.functionId` reads
+`@JsExpression` of a method that has none. The dev loop catches it and
+restarts, so the page works again, but the reason it shows is the
+NullPointerException:
+
+```
+redefine rejected: Cannot invoke "com.vaadin.flow.js.JsExpression.value()" because the return value of "java.lang.reflect.Method.getAnnotation(java.lang.Class)" is null; escalating to restart
+```

@@ -260,6 +260,20 @@ warned() {
     fi
 }
 
+# Checks that the last apply did not fail inside the dev loop: no internal
+# error and no NullPointerException, whose message starts with
+# "Cannot invoke" when it is shown as the reason of a restart
+no_internal_error() {
+    if grep -qE "kind=internal|NullPointerException|Cannot invoke" "$LOGS/last-loop.log"; then
+        echo "   dev loop failed inside: FAILED"
+        grep -hE "kind=internal|NullPointerException|Cannot invoke" "$LOGS/last-loop.log" \
+            | head -2 | cut -c1-300 | sed 's/^/     /'
+        HOT_FAILED=1
+    else
+        echo "   no internal error (as expected)"
+    fi
+}
+
 hotswap_add() {
     if [ $SPLIT = yes ]; then
         RESULT[rb-hotswap-add]="not run: the dev loop compiles with the Flow under test, which needs #28107"
@@ -290,7 +304,7 @@ hotswap_add() {
     echo "   start, CSP off"
     loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicy=off -Dvaadin.launch-browser=false"
     grep -hE "bundle build is|Detected JavaScript" "$APPLOG" | sed -E 's/^.*: /   app: /; s/org\.vaadin\.example\.nobundle\.//g' | cut -c1-300
-    ROUTE=requires-bundle-hot check "h6=H6:v1,h7=H7:v1,h8=H8:v1,h9=H9:v1,h10=H10:v1,h11=H11:ok"
+    ROUTE=requires-bundle-hot check "h6=H6:v1,h7=H7:v1,h8=H8:v1,h9=H9:v1,h10=H10:v1,h11=H11:ok,h12=H12:ok"
 
     # Without a restart the call of H8 can not work: the server now sends
     # the function id, which the development bundle lacks. The server must
@@ -339,6 +353,24 @@ hotswap_add() {
     loop apply --app app
     frontend yes
     ROUTE=requires-bundle-hot check "h6=H6:v1"
+
+    # A fallback interface can not have a method without @JsExpression. The
+    # dev loop must report that like any other mistake, not fail inside, and
+    # must apply the fix once the method is removed
+    echo "   H12: add void blur(); to a @JsStringFallback interface, plain apply"
+    sed -i 's|// H12-method|void blur(); // H12-method|' "$HOT_VIEW"
+    grep -q 'void blur(); // H12-method' "$HOT_VIEW" || { echo "   edit failed for H12"; HOT_FAILED=1; }
+    loop apply --app app
+    no_internal_error
+    echo "   H12: remove the method again, plain apply"
+    sed -i 's|void blur(); // H12-method|// H12-method|' "$HOT_VIEW"
+    loop apply --app app
+    no_internal_error
+    if grep -qE "^ERR" "$LOGS/last-loop.log"; then
+        echo "   apply of the fix failed: FAILED"
+        HOT_FAILED=1
+    fi
+    ROUTE=requires-bundle-hot check "h12=H12:ok"
 
     $DEV shutdown >/dev/null 2>&1
     rm -rf "$HOT_DIR"
