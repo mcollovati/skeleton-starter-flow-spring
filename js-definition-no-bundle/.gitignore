@@ -20,3 +20,11 @@ vite.generated.ts
 
 # Logs of scripts/no-bundle-cases.sh
 cases-no-bundle/
+
+# Logs of scripts/hotswap-cases.sh
+cases-hotswap/
+
+# Dev loop tooling, installed by scripts/hotswap-cases.sh
+app/.vaadin/
+app/.agents/
+app/.claude/

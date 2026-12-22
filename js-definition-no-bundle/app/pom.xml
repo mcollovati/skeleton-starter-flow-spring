@@ -25,6 +25,8 @@
         <it.devMode>false</it.devMode>
         <it.strings>false</it.strings>
         <it.port>8080</it.port>
+        <!-- true runs development mode with the frontend development server -->
+        <it.hotdeploy>false</it.hotdeploy>
         <!-- Run the application in production mode for the tests. The
              development profile sets it to false -->
         <it.productionMode>true</it.productionMode>
@@ -151,6 +153,7 @@
                                     <systemPropertyVariables>
                                         <vaadin.productionMode>${it.productionMode}</vaadin.productionMode>
                                         <vaadin.launch-browser>false</vaadin.launch-browser>
+                                        <vaadin.frontend.hotdeploy>${it.hotdeploy}</vaadin.frontend.hotdeploy>
                                     </systemPropertyVariables>
                                     <arguments>
                                         <argument>--server.port=${it.port}</argument>
@@ -249,6 +252,22 @@
             <id>needs-requires-bundle</id>
             <properties>
                 <extra.cases>needs-requires-bundle</extra.cases>
+            </properties>
+        </profile>
+        <!-- vaadin/flow#28105: one definition per form of JavaScript; F* need
+             the bundle, S* run as strings -->
+        <profile>
+            <id>import-forms</id>
+            <properties>
+                <extra.cases>import-forms</extra.cases>
+            </properties>
+        </profile>
+        <!-- vaadin/flow#28105: a @JsStringFallback interface for a string
+             call -->
+        <profile>
+            <id>string-fallback</id>
+            <properties>
+                <extra.cases>string-fallback</extra.cases>
             </properties>
         </profile>
         <!-- A dynamic import() of a ./ path, which the build keeps on the

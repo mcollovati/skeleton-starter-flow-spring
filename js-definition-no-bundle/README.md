@@ -176,3 +176,128 @@ The startup refusal:
 Mixing Flow 25.5 with the 25.4.0-rc5 platform does not help: the bundles of
 the platform then lack the `react-router` version of Flow 25.5, so a bundle
 is built anyway.
+
+## The development bundle check of vaadin/flow#28105
+
+vaadin/flow#28105 is the part of #27889 for development mode without the
+frontend development server. When the CSP mode is `off`, the development
+bundle is not rebuilt only because it lacks JavaScript that the server can
+send as a string. With `warn` or `strict`, it is rebuilt as before. The PR
+reads the mode at startup from the application configuration (Spring
+properties included) and from the init parameters of the servlets.
+
+JavaScript that only works from the bundle is always a reason to rebuild: a
+definition with `@JsDefinitionImport`, a module definition, and JavaScript
+with `import.meta` or with an `import(` that is not a literal absolute path
+or `http:`, `https:`, `data:` or `blob:` URL.
+
+### Cases
+
+`scripts/no-bundle-cases.sh` (see its header for all runs):
+
+| Run | CSP | Expected |
+|---|---|---|
+| `dev-off` | off | no dev bundle build, P1-P8 sent as strings |
+| `dev-warn`, `dev-strict` | warn, strict | a dev bundle is built, nothing sent as a string |
+| `dev-hotdeploy-off`, `dev-hotdeploy-strict` | off, strict | the frontend development server serves everything |
+| `bundled-import-forms` | off | a project dev bundle with P1-P8, then the `import-forms` profile: the startup log lists each F* definition as a reason to rebuild and each S* one as sent as a string |
+| `bundled-fallback-off` | off | the same project dev bundle, then the `string-fallback` profile: the `@JsStringFallback` interface does not cause a rebuild, the string is sent |
+| `bundled-fallback-warn`, `bundled-fallback-strict` | warn, strict | the same: the dev bundle is rebuilt for the fallback interface, and the call runs from it |
+
+The CSP mode reaches the application as a Spring argument
+(`--vaadin.contentSecurityPolicy=...`), so these runs also check that the
+dev bundle check finds a mode set through Spring.
+
+The forms of `import-forms` (`ImportFormsView`):
+
+| Case | JavaScript | Expected |
+|---|---|---|
+| F1 | `import('./plain-import.js')` | rebuild |
+| F2 | `import('lit')` | rebuild |
+| F3 | `import(/* @vite-ignore */ $0)`, a computed path | rebuild |
+| F4 | `$0.replace(/'/g, '')` before `import('lit')`: the quote hid the import from the first version of the check | rebuild |
+| F5 | `import.meta.url` | rebuild |
+| F6 | `import('lit')` only in a comment | rebuild (the check errs on the side of the bundle) |
+| F7 | one method with no import, one with `import('lit')` | rebuild for the second; the first is in the strings list |
+| F8 | `@EventData("(import('lit'), event.type + '-F8')")` | rebuild |
+| S1-S4 | `import()` of `/VAADIN/s1.js`, `https://...`, `data:...`, `//cdn...` | sent as strings |
+| S5 | `myimport.meta`, no import | sent as a string |
+
+`scripts/hotswap-cases.sh` runs `HotView` (route `/hot`) in the Vaadin dev
+loop with the development bundle, and changes its definitions. A pure
+redefine (`apply --no-restart`) is what an IDE hotswap does: it goes through
+`JsDefinitionHotswapper`. See the script header for each step.
+
+| Case | CSP | Change | Expected |
+|---|---|---|---|
+| H1 | off | the text of a function that can run as a string | pure redefine: no warning, the new text runs as a string |
+| H2 | off | the function gets `import('./plain-import.js')` | pure redefine: a warning, the call fails in the browser; restart: the dev bundle is rebuilt and the call works |
+| H4 | off | an `@EventData` value | pure redefine: the new value works |
+| H3 | strict | as H1 | pure redefine: a warning that the call finds no function and a restart rebuilds the bundle, and the call fails; restart: rebuilt, works |
+
+### Results (2026-12-22, vaadin/flow#28105 acaf60d1a0)
+
+Flow from the PR head, on the 25.5 nightly platform.
+
+`scripts/no-bundle-cases.sh`, the default runs: all as expected.
+
+```
+dev-off                  Tests run: 9, Failures: 0  [A development mode bundle build is not needed]
+dev-warn                 Tests run: 9, Failures: 0  [A development mode bundle build is needed]
+dev-strict               Tests run: 9, Failures: 0  [A development mode bundle build is needed]
+dev-hotdeploy-off        Tests run: 9, Failures: 0  [Vite started]
+dev-hotdeploy-strict     Tests run: 9, Failures: 0  [Vite started]
+bundled-import-forms     Tests run: 9, Failures: 0  [A development mode bundle build is needed] forms: all forms as expected
+bundled-fallback-off     Tests run: 1, Failures: 0  [A development mode bundle build is not needed] fallback: kept, listed as a string
+bundled-fallback-warn    Tests run: 1, Failures: 0  [A development mode bundle build is needed] fallback: rebuilt for it
+bundled-fallback-strict  Tests run: 1, Failures: 0  [A development mode bundle build is needed] fallback: rebuilt for it
+prod-off                 Tests run: 9, Failures: 0  [A production mode bundle build is needed]
+prod-strict              Tests run: 9, Failures: 0  [A production mode bundle build is needed]
+needs-import             build passed
+needs-relative-import    build passed
+needs-package-import     build passed
+```
+
+`dev-off` builds nothing now: the nightly pre-compiled dev bundle matches
+this Flow, unlike on 2026-12-17. For the same reason the `-Pseed` run of
+`dev-project-off` builds nothing either and saves no project bundle, so the
+`bundled-*` runs make their project bundle with a `dev-strict` run instead.
+
+The `js-definition-reachability` runs of `scripts/27884-cases.sh` (`off`,
+`warn`, `strict`, `uses-fix-off`, `uses-fix-strict`, production mode) all
+pass on the same Flow: 37 tests, 1 skipped, in each. S16 (a definition used
+only through reflection, with `import('./acme-module.js')`) is sent as a
+string with `off` and fails in the browser, as the PR describes.
+
+`scripts/hotswap-cases.sh`: all steps as expected.
+
+```
+== H1 off, plain apply
+   loop: restart: frontend imports changed (HotView$HotStringJs): @JsModule and friends are read at startup (dev bundle rebuild)
+   app: A development mode bundle build is not needed
+   page: OK (h1=H1:v2)
+== H1 off, pure redefine
+   page: OK (h1=H1:v3)
+== H2 off, pure redefine
+   app: The JavaScript declared by hot.HotView$HotImportJs is not the JavaScript the frontend bundle carries. [...]
+   page: OK (h2=h2:not run)
+== H2 off, restart
+   app: Detected JavaScript that the bundle does not carry, declared by: hot.HotView$HotImportJs
+   page: OK (h1=H1:v3,h2=H2:imported:v2)
+== H4 off, pure redefine
+   page: OK (h4=H4:v2)
+== H3 strict, pure redefine
+   app: The JavaScript declared by hot.HotView$HotStringJs is not in the development bundle. The Content Security Policy mode does not allow sending it as a string, so a call made through the definition finds no function. Restart the application, which rebuilds the bundle with it, [...]
+   page: OK (h1=h1:not run)
+== H3 strict, restart
+   app: Detected JavaScript that the bundle does not carry, declared by: hot.HotView$HotStringJs
+   page: OK (h1=H1:v4,h2=H2:imported:v2,h4=H4:v2)
+```
+
+Finding: the dev loop restarts the application for every change of a
+`@JsExpression`, `@EventData` or `@DomEvent` filter, also when the CSP mode
+is `off` and the JavaScript can run as a string (H1 plain apply).
+`DevLoopRedefiner.frontendDependencies` (vaadin-dev-server) counts them as
+frontend imports. The restart builds nothing, so the result is right, but
+with the dev loop the change takes a restart instead of a hotswap. An IDE
+hotswap does not have this problem.

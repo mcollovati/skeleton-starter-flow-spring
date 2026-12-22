@@ -6,13 +6,33 @@
 #
 #   dev-off          development mode, CSP off: no dev bundle build, the
 #                    JavaScript is sent as strings
-#   dev-strict       development mode, CSP strict: a dev bundle is built and
-#                    has the functions
+#   dev-warn, dev-strict
+#                    development mode, CSP warn or strict: a dev bundle is
+#                    built and has the functions (vaadin/flow#28105 reads the
+#                    mode in the dev bundle check)
+#   dev-hotdeploy-off, dev-hotdeploy-strict
+#                    development mode with the frontend development server:
+#                    nothing is sent as a string
+#   bundled-import-forms
+#                    a project dev bundle with P1-P8 (a dev-strict run makes
+#                    it), then the import-forms profile with CSP off: the
+#                    startup log must list each F* definition as a reason to
+#                    rebuild and each S* one as sent as a string
+#   bundled-fallback-off, bundled-fallback-warn, bundled-fallback-strict
+#                    the same project dev bundle, then the string-fallback
+#                    profile (a @JsStringFallback interface it lacks): kept
+#                    with off, rebuilt with warn and strict; the string call
+#                    works in all three (StringFallbackIT)
 #   dev-project-off  development mode, CSP off, with a dev bundle that a seed
 #                    run (-Pseed, without the add-on) made with this Flow: no
-#                    new build, the JavaScript is sent as strings
+#                    new build, the JavaScript is sent as strings. Not run by
+#                    default: the nightly pre-compiled dev bundle now matches
+#                    this Flow, so the seed run builds nothing (dev-off covers
+#                    the case)
 #   prod-off         production build, CSP off: a bundle is built
 #   prod-strict      the same, CSP strict
+#   The reuse-* runs and needs-requires-bundle are for the prototype
+#   vaadin/flow#27889 and are not run by default:
 #   reuse-off        built with vaadin.reuse.production.bundle, CSP off: no
 #                    bundle build, the JavaScript is sent as strings
 #   reuse-project-off  the same, but the build reuses a bundle of the
@@ -73,17 +93,22 @@ REUSE=-Dvaadin.reuse.production.bundle=true
 FORCE=-Dvaadin.force.production.build=true
 JAR=app/target/no-bundle-app-1.0-SNAPSHOT.jar
 
-ALL_RUNS=(dev-off dev-strict dev-project-off prod-off prod-strict reuse-off
-    reuse-project-off reuse-warn
-    reuse-strict reuse-force reuse-needs-import reuse-needs-requires-bundle
-    reuse-needs-relative-import reuse-needs-package-import needs-import
-    needs-requires-bundle needs-relative-import needs-package-import)
+# The runs without arguments. The reuse-* runs and needs-requires-bundle need
+# parts of vaadin/flow#27889 that are not merged yet (the build setting, and
+# @JsExpression(requiresBundle) of #28107); name them to run them
+ALL_RUNS=(dev-off dev-warn dev-strict dev-hotdeploy-off dev-hotdeploy-strict
+    bundled-import-forms bundled-fallback-off bundled-fallback-warn
+    bundled-fallback-strict prod-off prod-strict needs-import
+    needs-relative-import needs-package-import)
 RUNS=("$@")
 if [ ${#RUNS[@]} -eq 0 ]; then
     RUNS=("${ALL_RUNS[@]}")
 fi
 
 mkdir -p "$LOGS"
+# The project dev bundle of the bundled-* runs, made once per invocation
+SEED="$LOGS/seed-bundles"
+rm -rf "$SEED"
 BUILT=-none-
 declare -A RESULT
 
@@ -128,16 +153,65 @@ run_it() {
     local run=$1 csp=$2 strings=$3
     shift 3
     rm -f app/target/server.log
-    $MVN -B verify -pl app -Pit "${VERSION_ARG[@]}" -Dit.test=NoBundleIT \
+    $MVN -B verify -pl app -Pit "${VERSION_ARG[@]}" -Dit.test="${IT:-NoBundleIT}" \
         -Dit.csp="$csp" -Dit.strings="$strings" "$@" \
         >"$LOGS/$run.log" 2>&1
     cp app/target/server.log "$LOGS/$run-server.log" 2>/dev/null
     local tests
     tests=$(grep -E "^\[(ERROR|WARNING|INFO)\] Tests run:" "$LOGS/$run.log" \
         | tail -1 | sed 's/^\[[A-Z]*\] //')
-    grep -E "^\[ERROR\]   NoBundleIT\." "$LOGS/$run.log" \
-        | sed 's/^\[ERROR\]   NoBundleIT\./   failed: /; s/:[0-9].*//' | sort -u
+    grep -E "^\[ERROR\]   [A-Za-z]+IT\." "$LOGS/$run.log" \
+        | sed -E 's/^\[ERROR\]   [A-Za-z]+IT\./   failed: /; s/:[0-9].*//' | sort -u
     RESULT[$run]="${tests:-no tests run, see $LOGS/$run.log}"
+}
+
+# Makes the project dev bundle of the bundled-* runs: a development mode run
+# with the CSP mode strict, which builds a dev bundle with P1-P8 and saves it
+# in app/src/main/bundles. A later profile adds definitions that it lacks.
+# (The pre-compiled dev bundle of the nightly platform matches this Flow, so
+# a run without the add-on builds nothing and can not seed one.)
+seed_bundled() {
+    [ -f "$SEED/dev.bundle" ] && return 0
+    build dev || return 1
+    clean_frontend
+    run_it seed-bundled strict false -Pdevelopment
+    [ -f app/src/main/bundles/dev.bundle ] || return 1
+    cp -r app/src/main/bundles "$SEED"
+}
+
+# Puts the seeded project dev bundle back after a build cleaned it
+restore_seed() {
+    rm -rf app/src/main/bundles app/target/dev-bundle
+    cp -r "$SEED" app/src/main/bundles
+}
+
+# The startup lines of the dev bundle check: what it rebuilds for, and what
+# it sends as strings
+needs_line() {
+    grep -h "Detected JavaScript that the bundle does not carry" "$1" | head -1
+}
+strings_line() {
+    grep -h "which is sent to the browser as a string" "$1" | head -1
+}
+
+# Checks the import-forms classification in a server log: each F* must be in
+# the "does not carry" line, each S* in the strings line and not the other
+forms_check() {
+    local log=$1 needs strings wrong=
+    needs=$(needs_line "$log")
+    strings=$(strings_line "$log")
+    for f in F1 F2 F3 F4 F5 F6 F7; do
+        [[ $needs == *"ImportFormsView\$$f"* ]] || wrong="$wrong $f-not-rebuilt"
+    done
+    # Event types are named by their class
+    [[ $needs == *"ImportFormsView\$F8Event"* ]] || wrong="$wrong F8-not-rebuilt"
+    # F7 mixes both kinds of method, so it is in both lines
+    [[ $strings == *"ImportFormsView\$F7MixedJs"* ]] || wrong="$wrong F7-plain-not-string"
+    for s in S1 S2 S3 S4 S5; do
+        [[ $strings == *"ImportFormsView\$$s"* ]] || wrong="$wrong $s-not-string"
+        [[ $needs == *"ImportFormsView\$$s"* ]] && wrong="$wrong $s-rebuilt"
+    done
+    echo "${wrong:- all forms as expected}"
 }
 
 # Starts the jar with a CSP mode and expects it to refuse to start
@@ -175,7 +249,42 @@ expect_refused() {
 for run in "${RUNS[@]}"; do
     echo "== $run"
     case $run in
-        dev-off | dev-strict)
+        dev-hotdeploy-off | dev-hotdeploy-strict)
+            # The frontend development server serves every function
+            csp=${run#dev-hotdeploy-}
+            build dev || { RESULT[$run]="build failed"; continue; }
+            clean_frontend
+            run_it "$run" "$csp" false -Pdevelopment -Dit.hotdeploy=true
+            bundle=$(bundle_line "$LOGS/$run-server.log")
+            grep -q "Starting Vite" "$LOGS/$run-server.log" && bundle="$bundle; Vite started"
+            RESULT[$run]="${RESULT[$run]} [${bundle:-no bundle message}]"
+            clean_frontend
+            ;;
+        bundled-import-forms)
+            # A project dev bundle with P1-P8, then the import-forms profile
+            # with CSP off: the F* definitions make it rebuild, the S* ones
+            # are sent as strings
+            seed_bundled || { RESULT[$run]="seeding failed, see $LOGS/seed-bundled.log"; continue; }
+            build import-forms -Pimport-forms || { RESULT[$run]="build failed"; continue; }
+            restore_seed
+            run_it "$run" off false -Pdevelopment,import-forms
+            RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/$run-server.log")] forms:$(forms_check "$LOGS/$run-server.log")"
+            ;;
+        bundled-fallback-off | bundled-fallback-warn | bundled-fallback-strict)
+            # A project dev bundle with P1-P8, then a @JsStringFallback
+            # interface it lacks: kept with off (the string is sent), rebuilt
+            # with warn and strict (the fallback id is sent)
+            csp=${run#bundled-fallback-}
+            seed_bundled || { RESULT[$run]="seeding failed, see $LOGS/seed-bundled.log"; continue; }
+            build string-fallback -Pstring-fallback || { RESULT[$run]="build failed"; continue; }
+            restore_seed
+            IT=StringFallbackIT run_it "$run" "$csp" false -Pdevelopment,string-fallback
+            fallback=kept
+            [[ $(needs_line "$LOGS/$run-server.log") == *FallbackJs* ]] && fallback=rebuilt-for-it
+            [[ $(strings_line "$LOGS/$run-server.log") == *FallbackJs* ]] && fallback="$fallback; listed-as-string"
+            RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/$run-server.log")] fallback:$fallback"
+            ;;
+        dev-off | dev-warn | dev-strict)
             csp=${run#dev-}
             build dev || { RESULT[$run]="build failed"; continue; }
             clean_frontend
