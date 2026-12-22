@@ -418,6 +418,7 @@ string the browser throws `ReferenceError: VITE_ENABLED is not defined`.
 | H10 | the same, the attribute added in a parent interface in its own file | the warning names the definition that extends it |
 | H11 | a `@JsStringFallback` definition hotswapped with only a constant changed | no warning |
 | H12 | `void blur();` (no `@JsExpression`) added to a `@JsStringFallback` interface, then removed | the dev loop does not fail inside, and recovers |
+| H13 | an import of a missing module added with `apply --no-restart` | only the error about the module, no restart warning |
 
 The attribute does not exist before #28107. For an older Flow the script
 compiles the classes against #28107 (`COMPILE_MAVEN_ARGS`) and runs them on
@@ -501,3 +502,11 @@ All runs pass on #28107 at 1631feeea3 (`rb-dev-off`, `rb-dev-strict`,
 `rb-control-off`, `rb-prod-off`, `rb-hotswap`, `rb-hotswap-add` with
 H6-H12). H12: removing the method now restarts with the real reason
 ("attempted to delete a method"), without the NullPointerException.
+
+### Results (2026-12-22, 1981088a74)
+
+All runs pass on #28107 at 1981088a74, with H6-H13. H13 is new: an import of
+a module that does not exist, added by an IDE hotswap, is told only by the
+error about the module. At 1631feeea3 the server also warned that
+`HotMissingImportJs` needs a restart, which a restart can not fix, as it
+stops on the missing module too.

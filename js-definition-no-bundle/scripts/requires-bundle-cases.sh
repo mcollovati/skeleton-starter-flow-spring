@@ -304,7 +304,7 @@ hotswap_add() {
     echo "   start, CSP off"
     loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicy=off -Dvaadin.launch-browser=false"
     grep -hE "bundle build is|Detected JavaScript" "$APPLOG" | sed -E 's/^.*: /   app: /; s/org\.vaadin\.example\.nobundle\.//g' | cut -c1-300
-    ROUTE=requires-bundle-hot check "h6=H6:v1,h7=H7:v1,h8=H8:v1,h9=H9:v1,h10=H10:v1,h11=H11:ok,h12=H12:ok"
+    ROUTE=requires-bundle-hot check "h6=H6:v1,h7=H7:v1,h8=H8:v1,h9=H9:v1,h10=H10:v1,h11=H11:ok,h12=H12:ok,h13=H13:ok"
 
     # Without a restart the call of H8 can not work: the server now sends
     # the function id, which the development bundle lacks. The server must
@@ -334,6 +334,26 @@ hotswap_add() {
     loop apply --app app --no-restart
     warned HotFallbackJs "$from" no
     ROUTE=requires-bundle-hot check "h11=H11:ok"
+
+    # Before any restart, while the bundle lacks HotMissingImportJs: an
+    # import of a module that does not exist is told by the error about the
+    # module, which a restart stops on too, not as a change that needs one
+    echo "   H13: add an import of a missing module, apply --no-restart"
+    from=$(wc -l <"$APPLOG")
+    sed -i 's|// H13-import|@JsDefinitionImport(from = "./h13-missing.js", namespace = "h13") // H13-import|' "$HOT_VIEW"
+    grep -q 'h13-missing.js' "$HOT_VIEW" || { echo "   edit failed for H13"; HOT_FAILED=1; }
+    loop apply --app app --no-restart
+    if tail -n +"$((from + 1))" "$APPLOG" | grep -q "h13-missing.js"; then
+        echo "   error about the module: yes (as expected)"
+    else
+        echo "   error about the module: no, expected yes: FAILED"
+        HOT_FAILED=1
+    fi
+    warned HotMissingImportJs "$from" no
+    # Removed before the restarts below, which would stop on it
+    sed -i 's|@JsDefinitionImport(from = "./h13-missing.js", namespace = "h13") // H13-import|// H13-import|' "$HOT_VIEW"
+    loop apply --app app --no-restart
+    ROUTE=requires-bundle-hot check "h13=H13:ok"
 
     # Before H7: a restart rebuilds the bundle with every definition
     echo "   H9: add requiresBundle in a parent interface in its own file, plain apply"

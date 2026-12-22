@@ -11,6 +11,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.js.JsDefinition;
+import com.vaadin.flow.js.JsDefinitionImport;
 import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsInvokers;
 import com.vaadin.flow.js.JsStringFallback;
@@ -90,6 +91,19 @@ public class RequiresBundleHotView extends Div implements PageHelp {
     }
 
     /**
+     * H13: the script adds an import of a module that does not exist at the
+     * marker comment, with apply --no-restart. Only the error about the module
+     * must be logged, not that the call needs a restart, since a restart stops
+     * on the module too.
+     */
+    // H13-import
+    @JsDefinition
+    public interface HotMissingImportJs extends JsInvokers {
+        @JsExpression("this.textContent = 'H13:ok';")
+        void mark();
+    }
+
+    /**
      * H12: the script adds a method without {@code @JsExpression} at the
      * marker comment, which a fallback interface can not have. The dev loop
      * must report it like any other mistake, not fail on it, and must apply
@@ -150,6 +164,14 @@ public class RequiresBundleHotView extends Div implements PageHelp {
                 Expectation.box("H11:ok"),
                 "as a string; the hotswap must not log a warning",
                 box -> box.getElement().executeJs(HotFallbackJs.class)
+                        .mark()));
+        add(CaseRow.of("h13", "H13 import of a missing module added",
+                "HotMissingImportJs.mark; the script adds an import of"
+                        + " ./h13-missing.js by an IDE hotswap, then removes it",
+                Expectation.box("H13:ok"),
+                "as a string; after the hotswap the server logs only the"
+                        + " error about the module",
+                box -> box.getElement().executeJs(HotMissingImportJs.class)
                         .mark()));
         add(CaseRow.of("h12", "H12 shorthand method added to a fallback",
                 "HotShorthandFallbackJs.mark; the script adds void blur();"
