@@ -1,5 +1,8 @@
 package org.vaadin.example.nobundle.needs;
 
+import org.vaadin.example.nobundle.NeedsHelp;
+import org.vaadin.example.nobundle.PageHelp;
+
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsExpression;
@@ -13,7 +16,7 @@ import com.vaadin.flow.router.Route;
  * vaadin.reuse.production.bundle must fail.
  */
 @Route("needs-relative-import")
-public class NeedsRelativeImportView extends Div {
+public class NeedsRelativeImportView extends Div implements PageHelp {
 
     @JsDefinition
     public interface NeedsRelativeImportJs extends JsInvokers {
@@ -25,5 +28,10 @@ public class NeedsRelativeImportView extends Div {
     public NeedsRelativeImportView() {
         setId("needs-relative-import");
         getElement().executeJs(NeedsRelativeImportJs.class).mark();
+    }
+
+    @Override
+    public Help help() {
+        return NeedsHelp.of("needs-relative-import", "A method with a dynamic import() of the ./ path ./plain-import.js.", "imported:R2");
     }
 }

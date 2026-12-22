@@ -1,9 +1,24 @@
 package org.vaadin.example.nobundle.forms;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+
+import org.vaadin.example.nobundle.PageHelp;
+import org.vaadin.example.nobundle.Setup;
+import org.vaadin.example.nobundle.Setups;
+
 import com.vaadin.flow.component.ComponentEvent;
 import com.vaadin.flow.component.DomEvent;
 import com.vaadin.flow.component.EventData;
+import com.vaadin.flow.component.html.Code;
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Paragraph;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsInvokers;
@@ -23,7 +38,7 @@ import com.vaadin.flow.router.Route;
  * import must still build, as the bundle is rebuilt for the Fn ones.
  */
 @Route("import-forms")
-public class ImportFormsView extends Div {
+public class ImportFormsView extends Div implements PageHelp {
 
     // F1: a ./ path, which only the build resolves
     @JsDefinition
@@ -125,7 +140,91 @@ public class ImportFormsView extends Div {
 
     public ImportFormsView() {
         setId("import-forms");
-        setText("Import forms: see the startup log");
-        addListener(F8Event.class, event -> setText("F8 event"));
+        addListener(F8Event.class, event -> status.setText("F8 event"));
+        add(new H2("import() forms in the dev bundle check"
+                + " (vaadin/flow#28105)"));
+        add(new Paragraph(Setup.current().describe()));
+        add(new Paragraph("Nothing here runs: the result is in the startup"
+                + " log of development mode. Each definition below must be in"
+                + " the list its Expected column names. The help (top left)"
+                + " quotes both log lines."));
+        status.setId("import-forms-status");
+        status.setText("Import forms: see the startup log");
+        add(status);
+        Div table = new Div();
+        Class<?>[] types = ImportFormsView.class.getDeclaredClasses();
+        Arrays.sort(types, Comparator.comparing(Class::getSimpleName));
+        for (Class<?> type : types) {
+            table.add(formRow(type));
+        }
+        add(table);
+    }
+
+    private final Paragraph status = new Paragraph();
+
+    private static Div formRow(Class<?> type) {
+        String name = type.getSimpleName();
+        String expected = name.startsWith("F7")
+                ? "both lists: one method needs the bundle, one runs as a"
+                        + " string"
+                : name.startsWith("F") ? "does not carry: the bundle is rebuilt"
+                        : "sent as a string (with CSP off)";
+        Span label = new Span(name);
+        label.getStyle().set("font-weight", "bold");
+        Div row = new Div(label, new Div("Expected: " + expected));
+        for (Method method : type.getDeclaredMethods()) {
+            JsExpression expression = method.getAnnotation(JsExpression.class);
+            if (expression != null) {
+                row.add(new Div(new Code(expression.value())));
+            }
+        }
+        for (Constructor<?> constructor : type.getConstructors()) {
+            for (Parameter parameter : constructor.getParameters()) {
+                EventData data = parameter.getAnnotation(EventData.class);
+                if (data != null) {
+                    row.add(new Div(new Code("@EventData " + data.value())));
+                }
+            }
+        }
+        row.getStyle().set("margin", "0.5em 0").set("font-size", "90%");
+        return row;
+    }
+
+    @Override
+    public Help help() {
+        return new Help(List.of(
+                new CaseGroup("F1-F8",
+                        "JavaScript that only the build can run: an import()"
+                                + " of a ./ path or of a package, a computed"
+                                + " path, an import after a quote in a"
+                                + " regular expression, import.meta, an import"
+                                + " only in a comment (the check errs on the"
+                                + " side of the bundle), a definition with one"
+                                + " such method (F7), and @EventData with an"
+                                + " import (F8, named by its event type"
+                                + " ImportFormsView$F8Event). The startup log"
+                                + " names them after: Detected JavaScript that"
+                                + " the bundle does not carry, declared by."),
+                new CaseGroup("S1-S5",
+                        "import() forms that the browser can load from a"
+                                + " string: an absolute path, https, data and"
+                                + " // URLs, and look-alikes such as"
+                                + " myimport.meta. The startup log names them,"
+                                + " with F7 and the add-on's P1-P8, after: The"
+                                + " bundle does not carry JavaScript declared"
+                                + " by ..., which is sent to the browser as a"
+                                + " string."),
+                new CaseGroup("Result",
+                        "As F1-F8 need the bundle, the development bundle is"
+                                + " always rebuilt in this profile, also with"
+                                + " CSP off, and after the rebuild nothing is"
+                                + " sent as a string. Both lines are logged"
+                                + " before the rebuild.")),
+                List.of(new SetupOption("bundled-import-forms",
+                        "CSP off: both startup lines, then a rebuild",
+                        Setups.devCommands("import-forms", "off", false),
+                        Setups.devOn("off"))),
+                "scripts/no-bundle-cases.sh bundled-import-forms checks both"
+                        + " lines.");
     }
 }

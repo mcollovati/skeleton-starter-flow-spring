@@ -45,8 +45,43 @@ Each expression has a marker comment (`// P1-js` and so on), so the test can
 find it in the UIDL responses when it is sent as a string.
 
 The view `NoBundleView` (route `""`) has one row per case: a target, a Run
-button and a result. P4, P5 and P7 need a key press on the target (`x`, any
-key, `u`).
+button, a result and a verdict. P4, P5 and P7 need a key press on the target
+(`x`, any key, `u`). Below each row are what Run does, what to expect, and
+how the JavaScript gets to the browser in the setup that runs now: as a
+string (then the UIDL response has the marker comment), from the bundle, or
+from the frontend development server. The verdict (`VerdictJs`) turns green
+("PASS: as expected") when the target and the result show what is expected,
+and red ("FAIL: differs") when they still differ two seconds after Run or a
+key press.
+
+### Menu and help
+
+Every page has a menu on the left (`MainLayout`), which lists the pages of
+the profiles that are on. The "? Help for this page" button opens a help
+dialog: how the application runs now (`Setup`: production or development
+mode, CSP mode, the frontend development server, whether
+`app/src/main/bundles` has a development bundle, and the profiles), the
+groups of cases of the page, and the setups that cover them, with the
+commands to build and start each one. The dialog marks the setup that runs
+now. The pages implement `PageHelp`; the common setups and commands are in
+`Setups`, and the needs-* pages share `NeedsHelp`.
+
+- `/`: P1-P8 with verdicts.
+- `/hot`: H1, H2 and H4, each with the JavaScript the class declares now,
+  read by reflection, so a reload after a hotswap shows the new text. No
+  verdict, as the expected text changes with each edit.
+- `/import-forms`: one row per form with its JavaScript and the startup log
+  list it must be in. Nothing runs there; the result is in the log.
+- `/string-fallback`: FB1 with a Run button and a verdict.
+- `/needs-*`: the page shows the result of its call; the help says which.
+
+The "sent as a string" line of the page assumes that a development bundle of
+the project has the add-on's JavaScript, as one that a `warn` or `strict`
+run made does. A bundle from elsewhere may lack it; the startup log tells.
+
+`VerdictJs` is a definition of the application like any other, so the
+startup log lists it too, and with CSP off and no project bundle it is sent
+as a string. It has no marker comment, so `NoBundleIT` does not count it.
 
 ## The application profiles
 

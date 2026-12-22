@@ -1,5 +1,8 @@
 package org.vaadin.example.nobundle.needs;
 
+import org.vaadin.example.nobundle.NeedsHelp;
+import org.vaadin.example.nobundle.PageHelp;
+
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsExpression;
@@ -14,7 +17,7 @@ import com.vaadin.flow.router.Route;
  * the default build can resolve it.
  */
 @Route("needs-package-import")
-public class NeedsPackageImportView extends Div {
+public class NeedsPackageImportView extends Div implements PageHelp {
 
     @JsDefinition
     public interface NeedsPackageImportJs extends JsInvokers {
@@ -26,5 +29,10 @@ public class NeedsPackageImportView extends Div {
     public NeedsPackageImportView() {
         setId("needs-package-import");
         getElement().executeJs(NeedsPackageImportJs.class).mark();
+    }
+
+    @Override
+    public Help help() {
+        return NeedsHelp.of("needs-package-import", "A method with a dynamic import() of the npm package lit.", "R3:function");
     }
 }
