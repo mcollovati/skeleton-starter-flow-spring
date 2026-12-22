@@ -329,10 +329,62 @@ string with `off` and fails in the browser, as the PR describes.
    page: OK (h1=H1:v4,h2=H2:imported:v2,h4=H4:v2)
 ```
 
-Finding: the dev loop restarts the application for every change of a
+Finding (fixed in 63027580eb, see below): the dev loop restarts the
+application for every change of a
 `@JsExpression`, `@EventData` or `@DomEvent` filter, also when the CSP mode
 is `off` and the JavaScript can run as a string (H1 plain apply).
 `DevLoopRedefiner.frontendDependencies` (vaadin-dev-server) counts them as
 frontend imports. The restart builds nothing, so the result is right, but
 with the dev loop the change takes a restart instead of a hotswap. An IDE
 hotswap does not have this problem.
+
+### Results (2026-12-22, vaadin/flow#28105 63027580eb)
+
+The PR head after bcc7cdf512 ("fix: let the dev loop hotswap JavaScript that
+runs as a string") and a merge of main. `scripts/no-bundle-cases.sh`: the
+same 14 runs, all as expected, with the same results as on acaf60d1a0.
+
+`scripts/hotswap-cases.sh` now also checks, for each apply, whether the dev
+loop found changed frontend imports (which makes a plain apply restart), and
+has two more steps: H4 with a plain apply (`off`) and H3 with a plain apply
+(`strict`). All steps as expected:
+
+```
+== H1 off, plain apply
+   loop: hot-reload: redefineClasses(4); onHotswap completed=true
+   frontend imports changed: no (as expected)
+   page: OK (h1=H1:v2)
+== H1 off, pure redefine
+   frontend imports changed: no (as expected)
+   page: OK (h1=H1:v3)
+== H2 off, pure redefine
+   loop: redefine applied but frontend imports changed (HotView$HotImportJs) [...]
+   app: The JavaScript declared by hot.HotView$HotImportJs is not the JavaScript the frontend bundle carries. [...]
+   frontend imports changed: yes (as expected)
+   page: OK (h2=h2:not run)
+== H2 off, restart
+   app: Detected JavaScript that the bundle does not carry, declared by: hot.HotView$HotImportJs
+   page: OK (h1=H1:v3,h2=H2:imported:v2)
+== H4 off, pure redefine
+   frontend imports changed: no (as expected)
+   page: OK (h4=H4:v2)
+== H4 off, plain apply
+   loop: hot-reload: redefineClasses(4); onHotswap completed=true
+   frontend imports changed: no (as expected)
+   page: OK (h4=H4:v3)
+== H3 strict, pure redefine
+   app: The JavaScript declared by hot.HotView$HotStringJs is not in the development bundle. [...]
+   frontend imports changed: yes (as expected)
+   page: OK (h1=h1:not run)
+== H3 strict, restart
+   page: OK (h1=H1:v4,h2=H2:imported:v2,h4=H4:v3)
+== H3 strict, plain apply
+   loop: restart: frontend imports changed (HotView$HotStringJs) [...]
+   app: Detected JavaScript that the bundle does not carry, declared by: hot.HotView$HotStringJs
+   frontend imports changed: yes (as expected)
+   page: OK (h1=H1:v5)
+```
+
+With `off`, a plain apply of JavaScript that can run as a string (H1, H4) is
+now a hotswap, as with an IDE. JavaScript that needs the bundle (H2), and
+every change with `strict` (H3), still restart.

@@ -153,10 +153,11 @@ public class HotView extends Div implements PageHelp {
                                 + " (IDE hotswap, or vaadin-dev apply"
                                 + " --no-restart) needs no restart and logs"
                                 + " no warning: Run h1 shows H1:v2, sent as a"
-                                + " string. A plain vaadin-dev apply restarts"
-                                + " anyway (the dev loop counts the"
-                                + " expression as a frontend import), and the"
-                                + " restart builds nothing."),
+                                + " string. A plain vaadin-dev apply does not"
+                                + " restart either (it did before"
+                                + " vaadin/flow#28105 bcc7cdf512). With strict"
+                                + " a plain apply restarts, as the function"
+                                + " must come from the bundle."),
                 new CaseGroup("H2",
                         "Change the expression to a dynamic import of"
                                 + " ./plain-import.js that sets H2 and the"
@@ -168,7 +169,8 @@ public class HotView extends Div implements PageHelp {
                                 + " h2 shows H2:imported:v2."),
                 new CaseGroup("H4",
                         "Change H4:v1 to H4:v2 in @EventData. A pure redefine"
-                                + " is enough: Run h4 shows H4:v2."),
+                                + " or a plain vaadin-dev apply is enough, with"
+                                + " no restart: Run h4 shows H4:v2."),
                 new CaseGroup("H3",
                         "The H1 change with CSP strict. A pure redefine logs a"
                                 + " warning that calls find no function and"

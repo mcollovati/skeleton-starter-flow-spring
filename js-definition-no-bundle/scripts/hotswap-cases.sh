@@ -6,21 +6,26 @@
 #
 #   H1  off     the text of a function that can run as a string changes.
 #               Pure redefine (apply --no-restart, what an IDE hotswap does):
-#               no warning, the new text runs as a string. Plain apply: the
-#               dev loop restarts anyway, and the restart builds nothing
+#               no warning, the new text runs as a string. Plain apply: no
+#               restart either (before 28105 bcc7cdf512 the dev loop
+#               restarted, as it counted the expression as a frontend import)
 #   H2  off     the function gets import('./plain-import.js'), which only the
 #               build resolves. Pure redefine: JsDefinitionHotswapper warns,
 #               the string is sent and fails in the browser. Restart: the dev
 #               bundle is rebuilt for it and the call works
-#   H4  off     an @EventData value changes. Pure redefine: the new value is
-#               sent as a string and works
+#   H4  off     an @EventData value changes. Pure redefine and plain apply:
+#               no restart, the new value is sent as a string and works
 #   H3  strict  the H1 change with CSP strict. Pure redefine: the hotswapper
 #               warns that calls find no function and that a restart rebuilds
-#               the bundle; the call fails. Restart: rebuilt, the call works
+#               the bundle; the call fails. Restart: rebuilt, the call works.
+#               Plain apply: the dev loop restarts, as the function must come
+#               from the bundle
 #
-# Each step prints the apply output, the WARN/ERROR lines the app logged and
-# the bundle check lines at startup, and runs HotswapIT with what the page
-# must show. HotView is put back to its v1 texts at the end.
+# Each apply step checks whether the dev loop found changed frontend imports
+# (which makes a plain apply restart). Each step prints the apply output,
+# the WARN/ERROR lines the app logged and the bundle check lines at startup,
+# and runs HotswapIT with what the page must show. HotView is put back to
+# its v1 texts at the end.
 #
 # Install Flow with the change first (see README.md). Then, from this folder:
 #
@@ -86,6 +91,19 @@ loop() {
         | cut -c1-400
 }
 
+# Checks whether the last dev loop command found changed frontend imports,
+# which makes a plain apply restart. $1 yes or no
+frontend() {
+    local got=no
+    grep -q "frontend imports changed" "$LOGS/last-loop.log" && got=yes
+    if [ "$got" = "$1" ]; then
+        echo "   frontend imports changed: $got (as expected)"
+    else
+        echo "   frontend imports changed: $got, expected $1: FAILED"
+        FAILED=1
+    fi
+}
+
 # Runs HotswapIT. $1 the expected texts
 check() {
     if (cd app && $MVN -B failsafe:integration-test failsafe:verify \
@@ -112,16 +130,19 @@ check "h1=H1:v1,h2=H2:v1,h4=H4:v1"
 echo "== H1 off, plain apply"
 edit "'H1:v1'" "'H1:v2'"
 loop apply --app app
+frontend no
 check "h1=H1:v2"
 
 echo "== H1 off, pure redefine"
 edit "'H1:v2'" "'H1:v3'"
 loop apply --app app --no-restart
+frontend no
 check "h1=H1:v3"
 
 echo "== H2 off, pure redefine"
 edit "\"this.textContent = 'H2:v1';\"" "\"const m = await import('./plain-import.js'); this.textContent = 'H2:' + m.plainImported('v2');\""
 loop apply --app app --no-restart
+frontend yes
 check "h2=h2:not run"
 
 echo "== H2 off, restart"
@@ -131,20 +152,34 @@ check "h1=H1:v3,h2=H2:imported:v2"
 echo "== H4 off, pure redefine"
 edit "\"'H4:v1'\"" "\"'H4:v2'\""
 loop apply --app app --no-restart
+frontend no
 check "h4=H4:v2"
+
+echo "== H4 off, plain apply"
+edit "\"'H4:v2'\"" "\"'H4:v3'\""
+loop apply --app app
+frontend no
+check "h4=H4:v3"
 
 echo "== restart, CSP strict"
 loop restart --app app --jvm-args "-Dvaadin.contentSecurityPolicy=strict -Dvaadin.launch-browser=false"
-check "h1=H1:v3,h2=H2:imported:v2,h4=H4:v2"
+check "h1=H1:v3,h2=H2:imported:v2,h4=H4:v3"
 
 echo "== H3 strict, pure redefine"
 edit "'H1:v3'" "'H1:v4'"
 loop apply --app app --no-restart
+frontend yes
 check "h1=h1:not run"
 
 echo "== H3 strict, restart"
 loop restart --app app
-check "h1=H1:v4,h2=H2:imported:v2,h4=H4:v2"
+check "h1=H1:v4,h2=H2:imported:v2,h4=H4:v3"
+
+echo "== H3 strict, plain apply"
+edit "'H1:v4'" "'H1:v5'"
+loop apply --app app
+frontend yes
+check "h1=H1:v5"
 
 echo
 [ $FAILED -eq 0 ] && echo "All hotswap steps as expected" || echo "Some steps FAILED"
