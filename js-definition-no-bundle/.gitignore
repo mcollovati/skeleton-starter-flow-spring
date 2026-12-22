@@ -28,3 +28,4 @@ cases-hotswap/
 app/.vaadin/
 app/.agents/
 app/.claude/
+cases-requires-bundle/

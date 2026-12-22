@@ -31,6 +31,6 @@ public class NeedsRequiresBundleView extends Div implements PageHelp {
 
     @Override
     public Help help() {
-        return NeedsHelp.of("needs-requires-bundle", "A method marked with requiresBundle, an attribute that only the prototype vaadin/flow#27889 has; this page does not compile with #28105.", "R1");
+        return NeedsHelp.of("needs-requires-bundle", "A method marked with requiresBundle (vaadin/flow#28107; the page does not compile with an older Flow).", "R1");
     }
 }

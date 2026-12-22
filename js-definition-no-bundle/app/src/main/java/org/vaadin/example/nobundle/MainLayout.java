@@ -38,12 +38,17 @@ public class MainLayout extends Div implements RouterLayout {
                 "hot", "Hotswap (H1-H4)",
                 "import-forms", "import() forms (profile import-forms)",
                 "string-fallback",
-                "@JsStringFallback (profile string-fallback)");
+                "@JsStringFallback (profile string-fallback)",
+                "requires-bundle", "requiresBundle (profile requires-bundle)",
+                "requires-bundle-control",
+                "Without requiresBundle (profile requires-bundle-control)",
+                "requires-bundle-hot",
+                "requiresBundle by hotswap (profile requires-bundle-hot)");
         group(menu, "Routes that need a bundle",
                 "needs-import", "@JsDefinitionImport",
                 "needs-relative-import", "import() of a ./ path",
                 "needs-package-import", "import() of a package",
-                "needs-requires-bundle", "requiresBundle (#27889)");
+                "needs-requires-bundle", "requiresBundle (#28107)");
         content.getStyle().set("margin-left", "15em");
         add(menu, content, help);
     }

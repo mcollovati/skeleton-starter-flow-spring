@@ -256,6 +256,27 @@
         </profile>
         <!-- vaadin/flow#28105: one definition per form of JavaScript; F* need
              the bundle, S* run as strings -->
+        <!-- vaadin/flow#28107: @JsExpression(requiresBundle = true), and the
+             same JavaScript without it -->
+        <profile>
+            <id>requires-bundle</id>
+            <properties>
+                <extra.cases>requires-bundle</extra.cases>
+            </properties>
+        </profile>
+        <profile>
+            <id>requires-bundle-control</id>
+            <properties>
+                <extra.cases>requires-bundle-control</extra.cases>
+            </properties>
+        </profile>
+        <profile>
+            <id>requires-bundle-hot</id>
+            <properties>
+                <extra.cases>requires-bundle-hot</extra.cases>
+            </properties>
+        </profile>
+
         <profile>
             <id>import-forms</id>
             <properties>

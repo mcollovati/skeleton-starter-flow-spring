@@ -44,8 +44,9 @@ class HotswapIT {
                 }
             });
             page.onPageError(error -> errors.add("page error: " + error));
-            page.navigate(BASE_URL + "/hot");
-            assertThat(page.locator("#h1-run")).isVisible(
+            String first = expect.split("=", 2)[0].trim();
+            page.navigate(BASE_URL + "/" + System.getProperty("it.route", "hot"));
+            assertThat(page.locator("#" + first + "-run")).isVisible(
                     new LocatorAssertions.IsVisibleOptions()
                             .setTimeout(180_000));
             try {

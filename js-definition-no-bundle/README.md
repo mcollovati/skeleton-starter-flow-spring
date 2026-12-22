@@ -100,7 +100,10 @@ as a string. It has no marker comment, so `NoBundleIT` does not count it.
 - `needs-import`, `needs-requires-bundle`, `needs-relative-import`,
   `needs-package-import`: add a route with a definition that needs a bundle:
   `@JsDefinitionImport`, `@JsExpression(requiresBundle = true)`, a dynamic
-  `import()` of a `./` path, and one of an npm package name (`lit`). `needs-requires-bundle` compiles only with vaadin/flow#27889.
+  `import()` of a `./` path, and one of an npm package name (`lit`). `needs-requires-bundle` compiles only with vaadin/flow#28107
+  (or the prototype #27889).
+- `requires-bundle`, `requires-bundle-control`: the cases of
+  vaadin/flow#28107, see below.
 
 `NoBundleIT` checks that each case works. With `-Dit.strings=true` it also
 checks that each expression is in a UIDL response, so it was sent as a
@@ -388,3 +391,55 @@ has two more steps: H4 with a plain apply (`off`) and H3 with a plain apply
 With `off`, a plain apply of JavaScript that can run as a string (H1, H4) is
 now a hotswap, as with an IDE. JavaScript that needs the bundle (H2), and
 every change with `strict` (H3), still restart.
+
+## requiresBundle of vaadin/flow#28107
+
+Profiles `requires-bundle` (route `/requires-bundle`),
+`requires-bundle-control` (`/requires-bundle-control`) and
+`requires-bundle-hot` (`/requires-bundle-hot`), run by
+`scripts/requires-bundle-cases.sh` with `RequiresBundleIT` and `HotswapIT`.
+
+Each expression reads `VITE_ENABLED`, a constant of the `define` section of
+Flow's Vite configuration. The build replaces it with `true`, and the
+browser does not know it: from the bundle the box shows `RBn:true`, as a
+string the browser throws `ReferenceError: VITE_ENABLED is not defined`.
+
+| Case | What | Expected |
+|---|---|---|
+| RB1 | `@JsExpression(requiresBundle = true)` | with `off`, the dev bundle is rebuilt for it; `RB1:true` |
+| RB2 | an unmarked method of the same interface | from the bundle too (no `RB2-js` in the UIDL) |
+| RB3 | the attribute on a method inherited from an interface without `@JsDefinition` | `RB3:true` |
+| RB0 | the RB1 JavaScript without the attribute (control) | with `off`, sent as a string and fails, in every version |
+| H5 | dev loop, `off`: a plain apply of a changed function that has the attribute | restart, rebuild, the new text |
+| H6 | dev loop, `off`: the attribute added on a definition that ran as a string | restart |
+| H7 | the same, the attribute added in a parent interface in the same file | restart |
+| H9 | the same, the parent interface in its own file | restart |
+| H8 | the attribute added with `apply --no-restart` (as an IDE hotswap) | the server warns that a restart is needed |
+
+The attribute does not exist before #28107. For an older Flow the script
+compiles the classes against #28107 (`COMPILE_MAVEN_ARGS`) and runs them on
+the older Flow (`MAVEN_ARGS`), which ignores the attribute. The dev loop
+compiles itself, so `rb-hotswap*` run only on #28107. The dev loop compiles
+only `src/main/java`, so for those runs the script copies the views there and
+removes them afterwards.
+
+### Results (2026-12-22)
+
+#28107 merged with the head of #28105 (the same code as the PR head
+137f52acbe), against #28105 at 63027580eb:
+
+| Run | #28105 | #28107 |
+|---|---|---|
+| `rb-dev-off` | RB1, RB2, RB3 FAIL: no rebuild, all sent as strings | pass: rebuilt for `BuildConstantJs`, `BuildConstantChildJs` |
+| `rb-dev-strict` | pass | pass |
+| `rb-control-off` | pass (RB0 fails as a string, as expected) | pass |
+| `rb-prod-off` | pass | pass |
+| `rb-hotswap` (H5) | not run | pass |
+| `rb-hotswap-add` (H6-H9) | not run | H6, H7, H9 pass; **H8 FAILS** |
+
+H8: after the attribute is added without a restart, the call finds no
+function in the browser (the box stays «Not run»), and the server logs
+nothing. The dev loop reports the change ("frontend imports changed"), but
+`JsDefinitionHotswapper`, which an IDE hotswap goes through, does not: the
+attribute changes neither the function id nor the generated text, which is
+what it compares.

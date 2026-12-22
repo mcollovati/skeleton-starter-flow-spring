@@ -38,6 +38,17 @@ public record Expectation(String description, String targetPattern,
                 "");
     }
 
+    /**
+     * The box keeps its text «Not run»: the JavaScript fails in the browser.
+     *
+     * @param why
+     *            what fails, as the browser console shows it
+     */
+    public static Expectation unchanged(String why) {
+        return new Expectation("box stays «Not run»; " + why, "^Not run$", "",
+                "", "");
+    }
+
     /** Press the given keys in the box after Run. */
     public Expectation afterKeys(String keys) {
         return new Expectation("press " + keys + " in the box, then "
