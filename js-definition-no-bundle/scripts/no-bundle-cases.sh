@@ -29,9 +29,10 @@
 #                    default: the nightly pre-compiled dev bundle now matches
 #                    this Flow, so the seed run builds nothing (dev-off covers
 #                    the case)
-#   prod-off         production build, CSP off: a bundle is built
-#   prod-strict      the same, CSP strict
-#   The reuse-* runs and needs-requires-bundle are for the prototype
+#   prod-off         production build for CSP off (vaadin/flow#28173): no
+#                    bundle build, the JavaScript is sent as strings
+#   prod-strict      production build for CSP strict: a bundle is built
+#   The reuse-* runs are for the prototype
 #   vaadin/flow#27889 and are not run by default:
 #   reuse-off        built with vaadin.reuse.production.bundle, CSP off: no
 #                    bundle build, the JavaScript is sent as strings
@@ -93,13 +94,12 @@ REUSE=-Dvaadin.reuse.production.bundle=true
 FORCE=-Dvaadin.force.production.build=true
 JAR=app/target/no-bundle-app-1.0-SNAPSHOT.jar
 
-# The runs without arguments. The reuse-* runs and needs-requires-bundle need
-# parts of vaadin/flow#27889 that are not merged yet (the build setting, and
-# @JsExpression(requiresBundle) of #28107); name them to run them
+# The runs without arguments. The reuse-* runs are for the prototype
+# vaadin/flow#27889; name them to run them
 ALL_RUNS=(dev-off dev-warn dev-strict dev-hotdeploy-off dev-hotdeploy-strict
     bundled-import-forms bundled-fallback-off bundled-fallback-warn
     bundled-fallback-strict prod-off prod-strict needs-import
-    needs-relative-import needs-package-import)
+    needs-relative-import needs-package-import needs-requires-bundle)
 RUNS=("$@")
 if [ ${#RUNS[@]} -eq 0 ]; then
     RUNS=("${ALL_RUNS[@]}")
@@ -218,7 +218,7 @@ forms_check() {
 expect_refused() {
     local run=$1 csp=$2
     timeout 120 java -Dvaadin.launch-browser=false -jar "$JAR" \
-        --server.port=8080 --vaadin.contentSecurityPolicy="$csp" \
+        --server.port=8080 --vaadin.contentSecurityPolicyOverride="$csp" \
         >"$LOGS/$run-server.log" 2>&1 &
     local pid=$!
     local refused=
@@ -297,9 +297,12 @@ for run in "${RUNS[@]}"; do
             ;;
         prod-off | prod-strict)
             csp=${run#prod-}
-            build prod -Pproduction || { RESULT[$run]="build failed"; continue; }
-            run_it "$run" "$csp" false
-            RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/build-prod.log")]"
+            # Built for the mode (vaadin/flow#28173). Built with off, no
+            # bundle is made, so the JavaScript is sent as strings
+            build "prod-$csp" -Pproduction -Dbuild.csp="$csp" || { RESULT[$run]="build failed"; continue; }
+            if [ "$csp" = off ]; then strings=true; else strings=false; fi
+            run_it "$run" "$csp" "$strings"
+            RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/build-prod-$csp.log")]"
             ;;
         dev-project-off)
             # A dev bundle of this Flow without the add-on, then a run with

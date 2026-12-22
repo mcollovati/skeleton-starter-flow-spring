@@ -207,7 +207,7 @@ hotswap() {
         return
     fi
     echo "   start, CSP off"
-    loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicy=off -Dvaadin.launch-browser=false"
+    loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicyOverride=off -Dvaadin.launch-browser=false"
     grep -hE "bundle build is|Detected JavaScript" "$APPLOG" | sed -E 's/^.*: /   app: /; s/org\.vaadin\.example\.nobundle\.//g' | cut -c1-300
     check "h5=H5:true:v1"
     echo "   H5 plain apply: v1 -> v2"
@@ -302,7 +302,7 @@ hotswap_add() {
     fi
     local from
     echo "   start, CSP off"
-    loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicy=off -Dvaadin.launch-browser=false"
+    loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicyOverride=off -Dvaadin.launch-browser=false"
     grep -hE "bundle build is|Detected JavaScript" "$APPLOG" | sed -E 's/^.*: /   app: /; s/org\.vaadin\.example\.nobundle\.//g' | cut -c1-300
     ROUTE=requires-bundle-hot check "h6=H6:v1,h7=H7:v1,h8=H8:v1,h9=H9:v1,h10=H10:v1,h11=H11:ok,h12=H12:ok,h13=H13:ok"
 

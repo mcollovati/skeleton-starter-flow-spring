@@ -22,6 +22,17 @@
         <it.seed>false</it.seed>
         <!-- Read by NoBundleIT, set by scripts/no-bundle-cases.sh -->
         <it.csp>off</it.csp>
+        <!-- The runtime property of the CSP mode: contentSecurityPolicyOverride
+             since vaadin/flow#28172. Set it to contentSecurityPolicy for an
+             older Flow -->
+        <it.cspProperty>contentSecurityPolicyOverride</it.cspProperty>
+        <!-- The argument that sets the mode. scripts/csp-mode-cases.sh sets
+             a dummy argument (repro.none) to start without one -->
+        <it.cspArg>--vaadin.${it.cspProperty}=${it.csp}</it.cspArg>
+        <!-- More JVM options of the application, such as a system property -->
+        <it.jvmArgs></it.jvmArgs>
+        <!-- Read by ModeIT -->
+        <it.expect></it.expect>
         <it.devMode>false</it.devMode>
         <it.strings>false</it.strings>
         <it.port>8080</it.port>
@@ -126,6 +137,47 @@
             </build>
         </profile>
 
+        <!-- vaadin/flow#28173: the contentSecurityPolicy build setting, on
+             only when -Dbuild.csp is given, so that a build without it uses
+             the default. Use it with the production profile:
+             mvn install -Pproduction -Dbuild.csp=strict -->
+        <profile>
+            <id>build-csp</id>
+            <activation>
+                <property>
+                    <name>build.csp</name>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>flow-maven-plugin</artifactId>
+                        <version>${flow.version}</version>
+                        <configuration>
+                            <contentSecurityPolicy>${build.csp}</contentSecurityPolicy>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- VaadinSecurityConfigurer.contentSecurityPolicy() of Spring
+             Security, in src/security/java. It reads the mode of the build
+             in production mode (vaadin/flow#28173) -->
+        <profile>
+            <id>security</id>
+            <properties>
+                <extra.cases>security</extra.cases>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-security</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+
         <!-- Runs the application in development mode for the tests -->
         <profile>
             <id>development</id>
@@ -155,9 +207,10 @@
                                         <vaadin.launch-browser>false</vaadin.launch-browser>
                                         <vaadin.frontend.hotdeploy>${it.hotdeploy}</vaadin.frontend.hotdeploy>
                                     </systemPropertyVariables>
+                                    <jvmArguments>${it.jvmArgs}</jvmArguments>
                                     <arguments>
                                         <argument>--server.port=${it.port}</argument>
-                                        <argument>--vaadin.contentSecurityPolicy=${it.csp}</argument>
+                                        <argument>${it.cspArg}</argument>
                                         <argument>--logging.file.name=${project.build.directory}/server.log</argument>
                                     </arguments>
                                     <!-- A dev bundle build takes a while -->
@@ -195,6 +248,7 @@
                                 <it.strings>${it.strings}</it.strings>
                                 <it.extraCases>${extra.cases}</it.extraCases>
                                 <it.seed>${it.seed}</it.seed>
+                                <it.expect>${it.expect}</it.expect>
                             </systemPropertyVariables>
                         </configuration>
                     </plugin>

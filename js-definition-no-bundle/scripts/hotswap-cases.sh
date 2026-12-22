@@ -124,7 +124,7 @@ $MVN -B -q install -DskipTests -pl addon >"$LOGS/setup.log" 2>&1 \
     || { echo "setup failed, see $LOGS/setup.log"; exit 1; }
 
 echo "== start, CSP off"
-loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicy=off -Dvaadin.launch-browser=false"
+loop start --app app --jvm-args "-Dvaadin.contentSecurityPolicyOverride=off -Dvaadin.launch-browser=false"
 check "h1=H1:v1,h2=H2:v1,h4=H4:v1"
 
 echo "== H1 off, plain apply"
@@ -162,7 +162,7 @@ frontend no
 check "h4=H4:v3"
 
 echo "== restart, CSP strict"
-loop restart --app app --jvm-args "-Dvaadin.contentSecurityPolicy=strict -Dvaadin.launch-browser=false"
+loop restart --app app --jvm-args "-Dvaadin.contentSecurityPolicyOverride=strict -Dvaadin.launch-browser=false"
 check "h1=H1:v3,h2=H2:imported:v2,h4=H4:v3"
 
 echo "== H3 strict, pure redefine"

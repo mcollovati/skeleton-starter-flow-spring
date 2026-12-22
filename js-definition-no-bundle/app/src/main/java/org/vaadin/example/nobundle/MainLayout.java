@@ -44,6 +44,8 @@ public class MainLayout extends Div implements RouterLayout {
                 "Without requiresBundle (profile requires-bundle-control)",
                 "requires-bundle-hot",
                 "requiresBundle by hotswap (profile requires-bundle-hot)");
+        group(menu, "CSP mode (#28172, #28173)", "mode",
+                "Mode, build setting and override");
         group(menu, "Routes that need a bundle",
                 "needs-import", "@JsDefinitionImport",
                 "needs-relative-import", "import() of a ./ path",

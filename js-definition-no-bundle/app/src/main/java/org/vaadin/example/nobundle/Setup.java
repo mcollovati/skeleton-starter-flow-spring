@@ -1,11 +1,16 @@
 package org.vaadin.example.nobundle;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.vaadin.flow.function.DeploymentConfiguration;
 import com.vaadin.flow.server.Mode;
@@ -29,9 +34,41 @@ import com.vaadin.flow.server.VaadinService;
  *            development mode then uses instead of the pre-compiled one
  * @param profiles
  *            the profiles found on the class path, see {@link #PROFILES}
+ * @param buildCsp
+ *            the contentSecurityPolicy value of the build info file, which a
+ *            production build writes since vaadin/flow#28173, or empty
  */
 public record Setup(boolean productionMode, String csp, boolean hotdeploy,
-        boolean projectBundle, Set<String> profiles) {
+        boolean projectBundle, Set<String> profiles, String buildCsp) {
+
+    /**
+     * The profiles with JavaScript that needs a bundle, so that a production
+     * build makes one with all JavaScript of the application, also with the
+     * build mode off.
+     */
+    static final Set<String> BUNDLE_PROFILES = Set.of("import-forms",
+            "requires-bundle", "requires-bundle-hot", "needs-import",
+            "needs-relative-import", "needs-package-import",
+            "needs-requires-bundle");
+
+    private static final String BUILD_INFO = "META-INF/VAADIN/config/flow-build-info.json";
+    private static final Pattern BUILD_CSP = Pattern
+            .compile("\"contentSecurityPolicy\"\\s*:\\s*\"([^\"]*)\"");
+
+    /** The contentSecurityPolicy value of the build info file, or empty. */
+    static String readBuildCsp() {
+        try (InputStream in = Setup.class.getClassLoader()
+                .getResourceAsStream(BUILD_INFO)) {
+            if (in == null) {
+                return "";
+            }
+            Matcher matcher = BUILD_CSP.matcher(
+                    new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            return matcher.find() ? matcher.group(1) : "";
+        } catch (IOException e) {
+            return "";
+        }
+    }
 
     /** The profiles that add a page, each with a class only it adds. */
     static final Map<String, String> PROFILES = orderedMap(
@@ -74,7 +111,7 @@ public record Setup(boolean productionMode, String csp, boolean hotdeploy,
                         .toLowerCase(Locale.ROOT),
                 configuration
                         .getMode() == Mode.DEVELOPMENT_FRONTEND_LIVERELOAD,
-                projectBundle, Set.copyOf(profiles));
+                projectBundle, Set.copyOf(profiles), readBuildCsp());
     }
 
     private static Map<String, String> orderedMap(String... pairs) {
@@ -104,13 +141,24 @@ public record Setup(boolean productionMode, String csp, boolean hotdeploy,
     }
 
     /**
-     * The add-on's JavaScript (P1-P8) is sent as a string: development mode
-     * with the pre-compiled development bundle, which lacks it, and the CSP
-     * mode off, so vaadin/flow#28105 builds no bundle for it. A project
-     * bundle is assumed to have it, as a run with warn or strict makes one
-     * with everything.
+     * The add-on's JavaScript (P1-P8) is sent as a string.
+     * <p>
+     * In development mode: with the pre-compiled development bundle, which
+     * lacks it, and the CSP mode off, so vaadin/flow#28105 builds no bundle
+     * for it. A project bundle is assumed to have it, as a run with warn or
+     * strict makes one with everything.
+     * <p>
+     * In production mode: the build was made with the mode off
+     * (vaadin/flow#28173), so it made no bundle for it, unless a profile
+     * needs a bundle for other reasons, and the application runs with off.
+     * Before #28173 the build info has no mode and the build always makes a
+     * bundle.
      */
     public boolean strings() {
+        if (productionMode) {
+            return off() && "off".equals(buildCsp) && profiles.stream()
+                    .noneMatch(BUNDLE_PROFILES::contains);
+        }
         return devBundle() && off() && !projectBundle;
     }
 
@@ -118,7 +166,8 @@ public record Setup(boolean productionMode, String csp, boolean hotdeploy,
     public String describe() {
         StringBuilder text = new StringBuilder();
         if (productionMode) {
-            text.append("Production mode, with the bundle the build made");
+            text.append("Production mode, built with the CSP mode ").append(
+                    buildCsp.isEmpty() ? "(none in the build info)" : buildCsp);
         } else if (hotdeploy) {
             text.append("Development mode with the frontend development"
                     + " server (Vite)");

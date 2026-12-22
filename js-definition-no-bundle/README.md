@@ -104,6 +104,11 @@ as a string. It has no marker comment, so `NoBundleIT` does not count it.
   (or the prototype #27889).
 - `requires-bundle`, `requires-bundle-control`: the cases of
   vaadin/flow#28107, see below.
+- `build-csp`: on when `-Dbuild.csp=off|warn|strict` is given. Sets the
+  `contentSecurityPolicy` build setting of `flow-maven-plugin`
+  (vaadin/flow#28173). Without it, the build uses the default.
+- `security`: Spring Security with
+  `VaadinSecurityConfigurer.contentSecurityPolicy()` (`src/security`).
 
 `NoBundleIT` checks that each case works. With `-Dit.strings=true` it also
 checks that each expression is in a UIDL response, so it was sent as a
@@ -131,8 +136,8 @@ The script header lists the runs. Logs are in `cases-no-bundle/`.
 | `dev-off` | development mode | off | no dev bundle build, no Vite; all cases pass as strings |
 | `dev-strict` | development mode | strict | a dev bundle is built; all cases pass from the bundle |
 | `dev-project-off` | a dev bundle that a `-Pseed` run made, then development mode | off | no new build; all cases pass as strings |
-| `prod-off` | `-Pproduction` | off | a bundle is built; all cases pass from the bundle |
-| `prod-strict` | `-Pproduction` | strict | the same |
+| `prod-off` | `-Pproduction -Dbuild.csp=off` | off | since vaadin/flow#28173: no bundle build; all cases pass as strings (before: a bundle is built) |
+| `prod-strict` | `-Pproduction -Dbuild.csp=strict` | strict | a bundle is built; all cases pass from the bundle |
 | `reuse-off` | `-Pproduction -Dvaadin.reuse.production.bundle=true` | off | no bundle build; all cases pass as strings |
 | `reuse-project-off` | a forced `-Pseed` build, then the reuse build | off | the project bundle is reused; all cases pass as strings |
 | `reuse-warn` | the same | warn | the application refuses to start |
@@ -243,8 +248,11 @@ or `http:`, `https:`, `data:` or `blob:` URL.
 | `bundled-fallback-warn`, `bundled-fallback-strict` | warn, strict | the same: the dev bundle is rebuilt for the fallback interface, and the call runs from it |
 
 The CSP mode reaches the application as a Spring argument
-(`--vaadin.contentSecurityPolicy=...`), so these runs also check that the
-dev bundle check finds a mode set through Spring.
+(`--vaadin.contentSecurityPolicyOverride=...` since vaadin/flow#28172, before
+that `--vaadin.contentSecurityPolicy=...`), so these runs also check that the
+dev bundle check finds a mode set through Spring. For an older Flow, add
+`-Dit.cspProperty=contentSecurityPolicy`. A production build gets the mode
+from `-Dbuild.csp` (profile `build-csp`, see below).
 
 The forms of `import-forms` (`ImportFormsView`):
 
@@ -510,3 +518,90 @@ a module that does not exist, added by an IDE hotswap, is told only by the
 error about the module. At 1631feeea3 the server also warned that
 `HotMissingImportJs` needs a restart, which a restart can not fix, as it
 stops on the missing module too.
+
+## The CSP mode of vaadin/flow#28172 and #28173
+
+vaadin/flow#28172 replaces the runtime property `contentSecurityPolicy` with
+`contentSecurityPolicyOverride`. vaadin/flow#28173 adds the
+`contentSecurityPolicy` build setting: a production build writes it to the
+build info file, the application runs with it in production mode, and the
+override can change it only for a build with `warn`. With `off` (the
+default) the production build makes no bundle for JavaScript that can be sent
+as a string.
+
+`scripts/csp-mode-cases.sh` starts the application once per setup. It checks
+the `/mode` page with `ModeIT`: the mode the application runs with, the value
+in the build info file, the policy header of the page, and M1 (a JavaScript
+string, refused with `strict`). For the runs with the mode `off` or no
+production bundle, `NoBundleIT` also checks that P1-P8 work and whether they
+were sent as strings. Other runs expect the startup to stop with a message.
+
+Production runs start the jar (`java -jar`), not `target/classes`: after the
+build, only the jar has the build info file.
+
+| Run | Setup | Expected |
+|---|---|---|
+| `md-default` | development mode, no property | `off`, no header, no dev bundle build, P1-P8 as strings; the build info has no mode |
+| `md-strict` | `--vaadin.contentSecurityPolicyOverride=strict` | `strict`, report-only header, the dev bundle is rebuilt |
+| `md-kebab` | `--vaadin.content-security-policy-override=warn` | `warn`, rebuilt |
+| `md-upper` | `--vaadin.contentSecurityPolicyOverride=STRICT` | `strict` |
+| `md-sysprop` | `-Dvaadin.contentSecurityPolicyOverride=warn` | `warn`, rebuilt |
+| `md-old-arg`, `md-old-off`, `md-old-kebab`, `md-old-sysprop` | `contentSecurityPolicy` at runtime: `strict`, `off`, Spring spelling, system property | the startup stops; the message names the build setting and the override |
+| `md-bogus` | override `bogus` | the startup stops; the message names the override |
+| `mp-default-none` | built without the setting, no override | `off`, no header, no production bundle build, P1-P8 as strings |
+| `mp-default-off` | the same, override `off` | `off` |
+| `mp-default-warn`, `mp-default-strict` | the same, override `warn` or `strict` | the startup stops: an `off` build allows only `off` |
+| `mp-warn-none` | `-Dbuild.csp=warn` | `warn`, report-only, a bundle with P1-P8 |
+| `mp-warn-off` | the same, override `off` | `off`, no header |
+| `mp-warn-strict` | the same, override `strict` | `strict`, enforced header, M1 refused |
+| `mp-strict-none`, `mp-strict-strict` | `-Dbuild.csp=strict`, no override or `strict` | `strict`, enforced |
+| `mp-strict-off`, `mp-strict-warn` | the same, override `off` or `warn` | the startup stops: allows only `strict` |
+| `mp-old-arg`, `mp-old-sysprop` | built `strict`, `contentSecurityPolicy=strict` at runtime | the startup stops |
+| `mp-bogus-build` | `-Dbuild.csp=bogus` | the build fails with a message |
+| `mp-cli` | `-Dvaadin.contentSecurityPolicy=strict` on the Maven command line | informational: what the build info gets |
+| `mp-control` | default build, profile `requires-bundle-control` | no production bundle; RB0 is sent as a string and fails (before #28173, a production build always made a bundle) |
+| `ms-default-none` | profile `security`, default build | Spring Security sends its policy report-only, and warns about `off` |
+| `ms-strict-none` | `security`, built `strict` | Spring Security enforces its policy |
+| `ms-warn-strict` | `security`, built `warn`, override `strict` | enforced |
+| `ms-warn-none` | `security`, built `warn` | report-only |
+
+The dev loop scripts and `no-bundle-cases.sh` pass the mode with
+`contentSecurityPolicyOverride` now. Their `prod-*` runs build with
+`-Dbuild.csp`.
+
+### Results (2026-12-22, #28173 b7dd17bdea)
+
+All 30 runs pass.
+
+- Development mode follows the override in every spelling, and the dev
+  bundle check reads it: `warn` and `strict` rebuild the dev bundle.
+- The former property stops the startup in both modes, also with `off`, as
+  a Spring argument, in the Spring spelling and as a system property. The
+  message names the build setting and the override.
+- Production mode runs with the mode of the build, and the override rules
+  (`off` only `off`, `strict` only `strict`, `warn` any) hold. The message
+  says which mode the build allows.
+- A build without the setting writes `off` and makes no production bundle:
+  P1-P8 are sent as strings and work. RB0 (`mp-control`) fails in
+  production mode, as the build makes no bundle: the behaviour change the PR
+  lists under risks.
+- `VaadinSecurityConfigurer.contentSecurityPolicy()` follows the build mode
+  in a Spring Boot jar: enforced for `strict` without an override.
+- `mp-cli`: `-Dvaadin.contentSecurityPolicy=strict` on the command line has no
+  effect (the build info gets `off`). The new `contentSecurityPolicy` mojo
+  parameter has no user property, unlike `forceProductionBuild`, so it can
+  only be set in the plugin configuration.
+
+### Results (2026-12-22, #28172 8611582fdc and main 6a2533d51e)
+
+The same script, for comparison:
+
+- #28172 alone: all `md-*` runs and `mp-old-*` pass (the old message names
+  only the override). The other `mp-*` and `ms-*` runs fail as expected:
+  there is no build setting, the build info has no mode, production mode
+  takes the override as it is, and a production build always makes a
+  bundle, so P1-P8 are not sent as strings (`mp-default-*`).
+- main: only `md-default` passes. Main ignores the override (`md-strict`
+  runs with `off`), starts with the former property, and has no build
+  setting. The `ms-*` warning check looks for the new text, so it says `no`
+  on main.

@@ -23,6 +23,10 @@ import com.vaadin.flow.router.Route;
  * {@code ReferenceError: VITE_ENABLED is not defined}, in every Flow version.
  * It shows what the attribute is for. A separate profile, as a bundle rebuilt
  * for the requires-bundle cases would carry this one too.
+ * <p>
+ * Since vaadin/flow#28173, a production build with the CSP mode off (the
+ * default) makes no bundle for it either, so it fails in production mode too
+ * (scripts/csp-mode-cases.sh mp-control).
  */
 @Route("requires-bundle-control")
 public class RequiresBundleControlView extends Div implements PageHelp {
@@ -60,13 +64,24 @@ public class RequiresBundleControlView extends Div implements PageHelp {
                         + " and no project bundle it is sent as a string and"
                         + " fails with ReferenceError, in every Flow version:"
                         + " the build can not tell that it needs processing."
-                        + " With strict, or in production mode, it runs from"
-                        + " the bundle.")),
+                        + " With strict it runs from the bundle. In production"
+                        + " mode it runs from the bundle only when the build"
+                        + " makes one: since vaadin/flow#28173, a build with"
+                        + " the CSP mode off (the default) does not, so it"
+                        + " fails there too.")),
                 List.of(new SetupOption("rb-control-off",
                         "No rebuild; RB0 is sent as a string and fails",
                         Setups.devCommands("requires-bundle-control", "off",
                                 false),
-                        Setups.devOn("off"))),
-                "scripts/requires-bundle-cases.sh rb-control-off runs it.");
+                        Setups.devOn("off")),
+                        new SetupOption("mp-control",
+                                "Built with the default (off): no production"
+                                        + " bundle; RB0 is sent as a string"
+                                        + " and fails",
+                                Setups.prodCommands("requires-bundle-control",
+                                        "off"),
+                                setup -> setup.productionMode())),
+                "scripts/requires-bundle-cases.sh rb-control-off and"
+                        + " scripts/csp-mode-cases.sh mp-control run it.");
     }
 }

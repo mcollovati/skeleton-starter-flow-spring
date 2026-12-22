@@ -36,7 +36,7 @@ public final class Setups {
         return (keepBundle ? "" : CLEAN) + "mvn install -DskipTests" + VERSION
                 + profileOption + "\nmvn spring-boot:run -pl app" + VERSION
                 + profileOption
-                + " -Dspring-boot.run.arguments=--vaadin.contentSecurityPolicy="
+                + " -Dspring-boot.run.arguments=--vaadin.contentSecurityPolicyOverride="
                 + csp;
     }
 
@@ -46,15 +46,18 @@ public final class Setups {
                 + " -Dspring-boot.run.jvmArguments=-Dvaadin.frontend.hotdeploy=true";
     }
 
-    /** Production mode: a production build, then the jar. */
+    /**
+     * Production mode: a production build for a CSP mode (the
+     * contentSecurityPolicy build setting of vaadin/flow#28173), then the
+     * jar, which runs with the mode of the build.
+     */
     public static String prodCommands(String profile, String csp) {
         String profiles = profile.isEmpty() ? "production"
                 : "production," + profile;
         return "rm -rf app/src/main/bundles\nmvn clean install -DskipTests"
-                + VERSION + " -P" + profiles
+                + VERSION + " -P" + profiles + " -Dbuild.csp=" + csp
                 + "\njava -Dvaadin.productionMode=true -jar"
-                + " app/target/no-bundle-app-1.0-SNAPSHOT.jar"
-                + " --vaadin.contentSecurityPolicy=" + csp;
+                + " app/target/no-bundle-app-1.0-SNAPSHOT.jar";
     }
 
     static Predicate<Setup> dev(String csp, boolean projectBundle) {
@@ -99,10 +102,13 @@ public final class Setups {
                 new SetupOption("dev-hotdeploy-strict", "The same with strict",
                         hotdeployCommands("strict"), hotdeploy("strict")),
                 new SetupOption("prod-off",
-                        "The production build makes a bundle with the add-on's"
-                                + " JavaScript, as before vaadin/flow#28105",
+                        "Built with the CSP mode off, the default"
+                                + " (vaadin/flow#28173): no production bundle"
+                                + " build; the JavaScript is sent as strings",
                         prodCommands("", "off"), prod("off")),
-                new SetupOption("prod-strict", "The same with strict",
+                new SetupOption("prod-strict",
+                        "Built with strict: the production bundle has the"
+                                + " add-on's JavaScript",
                         prodCommands("", "strict"), prod("strict")));
     }
 }
