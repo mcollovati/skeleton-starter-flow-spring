@@ -415,6 +415,8 @@ string the browser throws `ReferenceError: VITE_ENABLED is not defined`.
 | H7 | the same, the attribute added in a parent interface in the same file | restart |
 | H9 | the same, the parent interface in its own file | restart |
 | H8 | the attribute added with `apply --no-restart` (as an IDE hotswap) | the server warns that a restart is needed |
+| H10 | the same, the attribute added in a parent interface in its own file | the warning names the definition that extends it |
+| H11 | a `@JsStringFallback` definition hotswapped with only a constant changed | no warning |
 
 The attribute does not exist before #28107. For an older Flow the script
 compiles the classes against #28107 (`COMPILE_MAVEN_ARGS`) and runs them on
@@ -423,7 +425,7 @@ compiles itself, so `rb-hotswap*` run only on #28107. The dev loop compiles
 only `src/main/java`, so for those runs the script copies the views there and
 removes them afterwards.
 
-### Results (2026-12-22)
+### Results (2026-12-22, 137f52acbe)
 
 #28107 merged with the head of #28105 (the same code as the PR head
 137f52acbe), against #28105 at 63027580eb:
@@ -443,3 +445,32 @@ nothing. The dev loop reports the change ("frontend imports changed"), but
 `JsDefinitionHotswapper`, which an IDE hotswap goes through, does not: the
 attribute changes neither the function id nor the generated text, which is
 what it compares.
+
+H9 passed in this run only because the H8 step before it had left the whole
+view to be redefined, the definition that extends the parent included. Run
+alone it fails, see below.
+
+### Results (2026-12-22, a52b4b16b6)
+
+#28107 at a52b4b16b6, which merges main with #28105 (1b853ef5a2), against
+main at 1b853ef5a2:
+
+| Run | main | #28107 |
+|---|---|---|
+| `rb-dev-off` | RB1, RB2, RB3 FAIL: no rebuild, all sent as strings | pass |
+| `rb-dev-strict`, `rb-control-off`, `rb-prod-off` | pass | pass |
+| `rb-hotswap` (H5) | not run | pass |
+| `rb-hotswap-add` (H6-H11) | not run | H6, H7, H8, H10 pass; **H9 and H11 FAIL** |
+
+- H8, H10: fixed. The server warns that the call needs a restart.
+- H11: the hotswap of `HotFallbackJs`, which only changes a constant, logs
+  that its JavaScript is not what the bundle carries. The new hotswap check
+  computes the ids with `JsCall.functionId`, while the build gives a fallback
+  call method the id of `JsStringFallbacks.functionId`, so the check never
+  finds it. The warning comes again after a restart.
+- H9: the dev loop redefines only `HotSeparateParent` and does not restart;
+  the browser then reports `No JavaScript in the bundle for ...`. An
+  interface without `@JsDefinition` is fingerprinted in full, with the
+  function id, which `requiresBundle` does not change, and the definition
+  that extends it is not fingerprinted again since its class did not change.
+  Also fails when run right after startup.

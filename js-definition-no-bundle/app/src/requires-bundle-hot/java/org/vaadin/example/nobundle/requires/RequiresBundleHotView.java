@@ -13,6 +13,7 @@ import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.js.JsDefinition;
 import com.vaadin.flow.js.JsExpression;
 import com.vaadin.flow.js.JsInvokers;
+import com.vaadin.flow.js.JsStringFallback;
 import com.vaadin.flow.router.Route;
 
 /**
@@ -30,6 +31,9 @@ import com.vaadin.flow.router.Route;
  * <ul>
  * <li>H8: with apply --no-restart, as an IDE hotswap: JsDefinitionHotswapper
  * must warn that the call needs a restart.</li>
+ * <li>H10: as H8, with the attribute added in an interface without
+ * {@code @JsDefinition}, in its own file (HotIdeParent), that the definition
+ * extends.</li>
  * <li>H7: in an interface without {@code @JsDefinition} that the definition
  * extends, with a plain apply: the dev loop must restart.</li>
  * <li>H9: as H7, with the interface in its own file, so that the dev loop
@@ -67,6 +71,24 @@ public class RequiresBundleHotView extends Div implements PageHelp {
         void mark();
     }
 
+    @JsDefinition
+    public interface HotIdeChildJs extends HotIdeParent {
+    }
+
+    /**
+     * H11: a hotswap of a fallback interface that changes no JavaScript, only
+     * this constant, must not be reported as needing a restart. Keep the
+     * constant on one line: the script edits it with sed.
+     */
+    @JsDefinition
+    @JsStringFallback
+    public interface HotFallbackJs extends JsInvokers {
+        String VERSION = "H11-v1";
+
+        @JsExpression("this.textContent = 'H11:ok';")
+        void mark();
+    }
+
     public RequiresBundleHotView() {
         add(new H2("Adding requiresBundle by hotswap (vaadin/flow#28107)"));
         add(new Paragraph("Start in development mode with CSP off and no"
@@ -100,6 +122,21 @@ public class RequiresBundleHotView extends Div implements PageHelp {
                         + " without restart the call finds no function, and"
                         + " the server log must say to restart",
                 box -> box.getElement().executeJs(HotIdeJs.class).mark()));
+        add(CaseRow.of("h10",
+                "H10 attribute added in a parent by an IDE hotswap",
+                "HotIdeChildJs.mark, declared in HotIdeParent, its own file"
+                        + " without @JsDefinition",
+                Expectation.box("H10:v1"),
+                "as H8: the server log must say to restart",
+                box -> box.getElement().executeJs(HotIdeChildJs.class)
+                        .mark()));
+        add(CaseRow.of("h11", "H11 fallback hotswapped without a JS change",
+                "HotFallbackJs.mark, a @JsStringFallback definition whose"
+                        + " constant VERSION is changed by hotswap",
+                Expectation.box("H11:ok"),
+                "as a string; the hotswap must not log a warning",
+                box -> box.getElement().executeJs(HotFallbackJs.class)
+                        .mark()));
     }
 
     @Override
@@ -113,6 +150,9 @@ public class RequiresBundleHotView extends Div implements PageHelp {
                                 + " without restart (IDE, or vaadin-dev apply"
                                 + " --no-restart). The server must log a"
                                 + " warning that the call needs a restart."),
+                new CaseGroup("H10",
+                        "As H8, adding requiresBundle = true in HotIdeParent."
+                                + " The warning must name HotIdeChildJs."),
                 new CaseGroup("H7",
                         "Add requiresBundle = true in HotAddedParent and run"
                                 + " vaadin-dev apply. The dev loop must"
