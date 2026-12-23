@@ -546,7 +546,8 @@ build, only the jar has the build info file.
 | `md-kebab` | `--vaadin.content-security-policy-override=warn` | `warn`, rebuilt |
 | `md-upper` | `--vaadin.contentSecurityPolicyOverride=STRICT` | `strict` |
 | `md-sysprop` | `-Dvaadin.contentSecurityPolicyOverride=warn` | `warn`, rebuilt |
-| `md-old-arg`, `md-old-off`, `md-old-kebab`, `md-old-sysprop` | `contentSecurityPolicy` at runtime: `strict`, `off`, Spring spelling, system property | the startup stops; the message names the build setting and the override |
+| `md-old-arg`, `md-old-off`, `md-old-kebab`, `md-old-sysprop` | `contentSecurityPolicy` at runtime: `strict`, `off`, Spring spelling, system property | ignored: runs `off`, and a warning names the override |
+| `md-old-override` | `-Dvaadin.contentSecurityPolicy=off` and the override `strict` | `strict`, with the warning |
 | `md-bogus` | override `bogus` | the startup stops; the message names the override |
 | `mp-default-none` | built without the setting, no override | `off`, no header, no production bundle build, P1-P8 as strings |
 | `mp-default-off` | the same, override `off` | `off` |
@@ -556,9 +557,11 @@ build, only the jar has the build info file.
 | `mp-warn-strict` | the same, override `strict` | `strict`, enforced header, M1 refused |
 | `mp-strict-none`, `mp-strict-strict` | `-Dbuild.csp=strict`, no override or `strict` | `strict`, enforced |
 | `mp-strict-off`, `mp-strict-warn` | the same, override `off` or `warn` | the startup stops: allows only `strict` |
-| `mp-old-arg`, `mp-old-sysprop` | built `strict`, `contentSecurityPolicy=strict` at runtime | the startup stops |
+| `mp-old-arg`, `mp-old-sysprop`, `mp-old-kebab` | built `strict`, `contentSecurityPolicy=strict` at runtime (argument, system property, `--vaadin.content-security-policy=STRICT`) | the same value as the build: `strict` |
+| `mp-old-mismatch` | built `strict`, `-Dvaadin.contentSecurityPolicy=off` | the startup stops; the message names the build value and the override |
+| `mp-old-default` | built without the setting, `-Dvaadin.contentSecurityPolicy=strict` | the startup stops |
 | `mp-bogus-build` | `-Dbuild.csp=bogus` | the build fails with a message |
-| `mp-cli` | `-Dvaadin.contentSecurityPolicy=strict` on the Maven command line | informational: what the build info gets |
+| `mp-cli` | `-Dvaadin.contentSecurityPolicy=strict` on the Maven command line | the build info gets `strict` (user property of the parameter) |
 | `mp-control` | default build, profile `requires-bundle-control` | no production bundle; RB0 is sent as a string and fails (before #28173, a production build always made a bundle) |
 | `ms-default-none` | profile `security`, default build | Spring Security sends its policy report-only, and warns about `off` |
 | `ms-strict-none` | `security`, built `strict` | Spring Security enforces its policy |
@@ -568,6 +571,25 @@ build, only the jar has the build info file.
 The dev loop scripts and `no-bundle-cases.sh` pass the mode with
 `contentSecurityPolicyOverride` now. Their `prod-*` runs build with
 `-Dbuild.csp`.
+
+### Results (2026-12-23, #28173 cfcd2ff181, after the review)
+
+The review asked for a user property of the build setting and a new rule
+for `contentSecurityPolicy` at runtime: the value is only a copy of the build
+value, so it is never used. The expected results of `md-old-*`, `mp-old-*` and
+`mp-cli` changed with it, and `md-old-override`, `mp-old-kebab`,
+`mp-old-mismatch` and `mp-old-default` are new. All 35 runs pass.
+
+| Run | Result |
+|---|---|
+| `md-old-arg`, `md-old-off`, `md-old-kebab`, `md-old-sysprop` | start with `off`; a warning says the value has no effect in development mode and names the override |
+| `md-old-override` | `contentSecurityPolicy=off` and the override `strict`: runs `strict`, with the warning |
+| `mp-old-arg`, `mp-old-sysprop`, `mp-old-kebab` | built `strict`, the same value at runtime (also `STRICT` in the Spring spelling): runs `strict`, enforced |
+| `mp-old-mismatch` | built `strict`, `-Dvaadin.contentSecurityPolicy=off`: stops; the message names the build value, the build setting and the override |
+| `mp-old-default` | built without the setting, `-Dvaadin.contentSecurityPolicy=strict` (a 25.4 setup): stops with the same message |
+| `mp-cli` | `-Dvaadin.contentSecurityPolicy=strict` on the Maven command line: the build info gets `strict` |
+
+The other runs give the same results as on b7dd17bdea.
 
 ### Results (2026-12-22, #28173 b7dd17bdea)
 

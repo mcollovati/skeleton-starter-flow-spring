@@ -18,11 +18,14 @@
 #   md-upper        --vaadin.contentSecurityPolicyOverride=STRICT: strict
 #   md-sysprop      -Dvaadin.contentSecurityPolicyOverride=warn (system
 #                   property): warn, and the dev bundle is rebuilt
-#   md-old-arg      --vaadin.contentSecurityPolicy=strict: the startup stops,
-#                   the message names contentSecurityPolicyOverride
-#   md-old-off      --vaadin.contentSecurityPolicy=off: stops too
-#   md-old-kebab    --vaadin.content-security-policy=warn: stops too
-#   md-old-sysprop  -Dvaadin.contentSecurityPolicy=strict: stops too
+#   md-old-arg      --vaadin.contentSecurityPolicy=strict: ignored, runs with
+#                   off, and a warning names contentSecurityPolicyOverride
+#                   (the build setting is only a copy of the build value)
+#   md-old-off      --vaadin.contentSecurityPolicy=off: ignored, warning
+#   md-old-kebab    --vaadin.content-security-policy=warn: ignored, warning
+#   md-old-sysprop  -Dvaadin.contentSecurityPolicy=strict: ignored, warning
+#   md-old-override --vaadin.contentSecurityPolicy=off with the override
+#                   strict: runs with strict, warning
 #   md-bogus        --vaadin.contentSecurityPolicyOverride=bogus: stops, the
 #                   message names the override and the value
 #
@@ -40,12 +43,18 @@
 #   mp-strict-strict  strict
 #   mp-strict-off, mp-strict-warn            stop: allows only strict
 #   mp-old-arg        built strict, --vaadin.contentSecurityPolicy=strict:
-#                     stops, the message names the build setting
+#                     the same value as the build, runs with strict
 #   mp-old-sysprop    the same with -Dvaadin.contentSecurityPolicy=strict
+#   mp-old-kebab      the same with --vaadin.content-security-policy=STRICT
+#   mp-old-mismatch   built strict, -Dvaadin.contentSecurityPolicy=off: stops,
+#                     the message names the build value and the override
+#   mp-old-default    built with the default (off),
+#                     -Dvaadin.contentSecurityPolicy=strict (a 25.4 setup):
+#                     stops, the message names the build setting
 #   mp-bogus-build    -Dbuild.csp=bogus: the build fails with a message
 #   mp-cli            -Dvaadin.contentSecurityPolicy=strict on the command line,
-#                     without the plugin configuration: what the build info
-#                     gets (the parameter has no user property)
+#                     without the plugin configuration: the build info gets
+#                     strict (the user property of the parameter)
 #   mp-control        built with the default, profile requires-bundle-control:
 #                     RB0 (JavaScript that only works from the bundle, without
 #                     requiresBundle) is sent as a string and fails. Before
@@ -80,11 +89,12 @@ NONE=--repro.none=1
 O=--vaadin.contentSecurityPolicyOverride
 
 ALL_RUNS=(md-default md-strict md-kebab md-upper md-sysprop md-old-arg
-    md-old-off md-old-kebab md-old-sysprop md-bogus
+    md-old-off md-old-kebab md-old-sysprop md-old-override md-bogus
     mp-default-none mp-default-off mp-default-warn mp-default-strict
     mp-warn-none mp-warn-off mp-warn-strict
     mp-strict-none mp-strict-strict mp-strict-off mp-strict-warn
-    mp-old-arg mp-old-sysprop mp-bogus-build mp-cli mp-control
+    mp-old-arg mp-old-sysprop mp-old-kebab mp-old-mismatch mp-old-default
+    mp-bogus-build mp-cli mp-control
     ms-default-none ms-strict-none ms-warn-strict ms-warn-none)
 RUNS=("$@")
 [ ${#RUNS[@]} -eq 0 ] && RUNS=("${ALL_RUNS[@]}")
@@ -225,8 +235,16 @@ expect_refused() {
     fi
 }
 
-OLD_MSG="The 'contentSecurityPolicy' property cannot be set at runtime"
+MISMATCH_MSG="The 'contentSecurityPolicy' property is set to .* at runtime, but the application was built with "
 BUILD_MSG="but the application was built with the Content Security Policy mode"
+
+# The warning for a runtime value of the build setting in development mode
+old_warning() {
+    local line
+    line=$(grep -hoE "The 'contentSecurityPolicy' property is set to [^\"]*" \
+        "$LOGS/$1-server.log" | head -1 | cut -c1-250)
+    echo "[warning: ${line:-NONE}]"
+}
 
 for run in "${RUNS[@]}"; do
     echo "== $run"
@@ -260,16 +278,29 @@ for run in "${RUNS[@]}"; do
             RESULT[$run]="${RESULT[$run]} [$(bundle_line "$LOGS/$run-server.log")]"
             ;;
         md-old-arg)
-            expect_refused "$run" "$OLD_MSG" dev "--vaadin.contentSecurityPolicy=strict" ""
+            run_it "$run" "csp=off,build=none,header=none" \
+                "--vaadin.contentSecurityPolicy=strict" true "" -Pdevelopment
+            RESULT[$run]="${RESULT[$run]} $(old_warning "$run")"
             ;;
         md-old-off)
-            expect_refused "$run" "$OLD_MSG" dev "--vaadin.contentSecurityPolicy=off" ""
+            run_it "$run" "csp=off,build=none,header=none" \
+                "--vaadin.contentSecurityPolicy=off" true "" -Pdevelopment
+            RESULT[$run]="${RESULT[$run]} $(old_warning "$run")"
             ;;
         md-old-kebab)
-            expect_refused "$run" "$OLD_MSG" dev "--vaadin.content-security-policy=warn" ""
+            run_it "$run" "csp=off,build=none,header=none" \
+                "--vaadin.content-security-policy=warn" true "" -Pdevelopment
+            RESULT[$run]="${RESULT[$run]} $(old_warning "$run")"
             ;;
         md-old-sysprop)
-            expect_refused "$run" "$OLD_MSG" dev "" "-Dvaadin.contentSecurityPolicy=strict"
+            run_it "$run" "csp=off,build=none,header=none" "$NONE" true \
+                "-Dvaadin.contentSecurityPolicy=strict" -Pdevelopment
+            RESULT[$run]="${RESULT[$run]} $(old_warning "$run")"
+            ;;
+        md-old-override)
+            run_it "$run" "csp=strict,header=report-only" "$O=strict" false \
+                "-Dvaadin.contentSecurityPolicy=off" -Pdevelopment
+            RESULT[$run]="${RESULT[$run]} $(old_warning "$run")"
             ;;
         md-bogus)
             expect_refused "$run" "[^ ]*contentSecurityPolicyOverride[^ ]* .*bogus" dev "$O=bogus" ""
@@ -318,11 +349,26 @@ for run in "${RUNS[@]}"; do
             ;;
         mp-old-arg)
             build mp-strict -Pproduction -Dbuild.csp=strict || { RESULT[$run]="build failed"; continue; }
-            expect_refused "$run" "$OLD_MSG" prod "--vaadin.contentSecurityPolicy=strict" ""
+            run_it "$run" "csp=strict,build=strict,header=enforced" \
+                "--vaadin.contentSecurityPolicy=strict" false ""
             ;;
         mp-old-sysprop)
             build mp-strict -Pproduction -Dbuild.csp=strict || { RESULT[$run]="build failed"; continue; }
-            expect_refused "$run" "$OLD_MSG" prod "" "-Dvaadin.contentSecurityPolicy=strict"
+            run_it "$run" "csp=strict,build=strict,header=enforced" "$NONE" false \
+                "-Dvaadin.contentSecurityPolicy=strict"
+            ;;
+        mp-old-kebab)
+            build mp-strict -Pproduction -Dbuild.csp=strict || { RESULT[$run]="build failed"; continue; }
+            run_it "$run" "csp=strict,build=strict,header=enforced" \
+                "--vaadin.content-security-policy=STRICT" false ""
+            ;;
+        mp-old-mismatch)
+            build mp-strict -Pproduction -Dbuild.csp=strict || { RESULT[$run]="build failed"; continue; }
+            expect_refused "$run" "$MISMATCH_MSG'strict'" prod "" "-Dvaadin.contentSecurityPolicy=off"
+            ;;
+        mp-old-default)
+            build mp-default -Pproduction || { RESULT[$run]="build failed"; continue; }
+            expect_refused "$run" "$MISMATCH_MSG'off'" prod "" "-Dvaadin.contentSecurityPolicy=strict"
             ;;
         mp-bogus-build)
             if build "$run" -Pproduction -Dbuild.csp=bogus; then
