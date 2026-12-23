@@ -572,6 +572,36 @@ The dev loop scripts and `no-bundle-cases.sh` pass the mode with
 `contentSecurityPolicyOverride` now. Their `prod-*` runs build with
 `-Dbuild.csp`.
 
+### War deployment (`scripts/war-cases.sh`, 2026-12-23, #28173 cfcd2ff181)
+
+`scripts/war-cases.sh` checks `VaadinSecurityConfigurer.contentSecurityPolicy()`
+in a war (profiles `production,security,war`) deployed as `ROOT.war` to an
+external Tomcat 11.0.27, the Tomcat version of Spring Boot 4.2. In a war,
+Spring Security builds the filter chain before the Vaadin configuration
+exists, so the configurer reads the build info file and the override itself.
+Each run records which path ran, from the debug log of the configurer: all
+runs took the war path.
+
+| Run | Setup | Result |
+|---|---|---|
+| `w-default-none` | built without the setting | `off`, report-only, the configurer warns about `off` |
+| `w-warn-none` | built `warn` | `warn`, report-only |
+| `w-strict-none` | built `strict` | `strict`, enforced |
+| `w-warn-strict` | built `warn`, override `strict` as a system property | `strict`, enforced |
+| `w-warn-strict-ctx` | the override as a Tomcat context parameter | `strict`, enforced |
+| `w-warn-strict-env` | the override as `VAADIN_CONTENTSECURITYPOLICYOVERRIDE` | `strict`, enforced |
+| `w-old-same` | built `strict`, `-Dvaadin.contentSecurityPolicy=strict` | `strict`, enforced |
+| `w-old-default` | built without the setting, `-Dvaadin.contentSecurityPolicy=strict` | the deployment fails with the message |
+| `w-strict-off` | built `strict`, override `off` | **the war deploys**, and every request gets HTTP 500 with the message |
+
+`w-strict-off` differs from the Spring Boot jar (`mp-strict-off`), where the
+startup stops. The override is checked against the build mode only when the
+Vaadin servlet creates its deployment configuration. The jar does that at
+startup (load-on-startup). In the war, the servlet was first initialized by
+the first request, so Tomcat deployed the application, and the error shows
+only then. `w-old-default` fails the deployment, because the application
+configuration checks `contentSecurityPolicy` when the servlet context starts.
+
 ### Results (2026-12-23, #28173 cfcd2ff181, after the review)
 
 The review asked for a user property of the build setting and a new rule

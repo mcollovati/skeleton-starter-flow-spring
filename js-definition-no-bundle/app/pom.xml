@@ -10,9 +10,11 @@
     </parent>
     <artifactId>no-bundle-app</artifactId>
     <name>Application with no JavaScript of its own</name>
-    <packaging>jar</packaging>
+    <!-- war with the war profile -->
+    <packaging>${app.packaging}</packaging>
 
     <properties>
+        <app.packaging>jar</app.packaging>
         <!-- Set by the needs-* profiles: adds src/${extra.cases}/java to the
              build. "none" does not exist -->
         <extra.cases>none</extra.cases>
@@ -174,6 +176,24 @@
                 <dependency>
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-starter-security</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <!-- A war for an external servlet container (scripts/war-cases.sh
+             deploys it to Tomcat), to check the war code path of
+             VaadinSecurityConfigurer: its filter chain is built before the
+             Vaadin configuration exists -->
+        <profile>
+            <id>war</id>
+            <properties>
+                <app.packaging>war</app.packaging>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-tomcat</artifactId>
+                    <scope>provided</scope>
                 </dependency>
             </dependencies>
         </profile>
