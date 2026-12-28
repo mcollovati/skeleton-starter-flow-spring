@@ -1161,6 +1161,28 @@ rm -rf app/src/main/bundles
 mvn clean -Psnippet-missing-file package -DskipTests -pl app
 ```
 
+### Results (2026-12-28, vaadin/flow#27853 629f5558c6 on main 1b853ef5a2)
+
+- Production, `-Pit -Dit.test=SnippetImportIT`: 21 pass, 1
+  skipped (development mode only).
+- Finding 1 below is fixed. The error of a module that is not loaded now
+  reaches the browser console in production mode too, without
+  `vaadin.browserLog`, as an uncaught error. It is reported once for each
+  event snippet, not on every event. `SnippetImportIT` expects this now,
+  so it does not match the behavior of aae6b2a35e any more.
+- Production, all ITs: 5 other failures, all from old expectations:
+  - `ImportIT.bundleCarriesOnlyReachedImports` and
+    `modulesLoadOnFirstCallAndOnce`: as in the results of 2026-12-10.
+  - `MissingDefinitionIT.reflectedDefinition`,
+    `ShorthandIT.missingShorthandDefinition` and
+    `ImportIT.missingImportingDefinition`: they expect a call that does
+    nothing. Since vaadin/flow#27885, a definition that the bundle lacks
+    throws an `IllegalStateException` in the strict mode.
+- Development mode (dev bundle): `SnippetImportIT` 19 pass, 3
+  skipped (production only).
+- `-Psnippet-missing-file`: the build stops before Vite with the same
+  message as before.
+
 ### Results (2026-12-10, vaadin/flow#27853 aae6b2a35e on main 2d4f946fb5)
 
 - Production, `-Pit`: 79 tests, 2 fail, 3 skipped. `SnippetImportIT` 21 of

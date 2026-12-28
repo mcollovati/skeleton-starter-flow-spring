@@ -272,7 +272,7 @@ class SnippetImportIT {
 
     @Test
     void m_moduleOfAnotherRoute() {
-        checkModuleOfAnotherRoute(false);
+        checkModuleOfAnotherRoute();
     }
 
     /**
@@ -283,10 +283,10 @@ class SnippetImportIT {
     void m_moduleOfAnotherRouteWithBrowserLog() {
         page.addInitScript(
                 "localStorage.setItem('vaadin.browserLog', 'true')");
-        checkModuleOfAnotherRoute(true);
+        checkModuleOfAnotherRoute();
     }
 
-    private void checkModuleOfAnotherRoute(boolean browserLog) {
+    private void checkModuleOfAnotherRoute() {
         assumeFalse(DEV_MODE, "development mode registers every module");
         page.navigate(BASE_URL + "/snippet-missing-module");
         page.locator("#m1-run").waitFor();
@@ -307,10 +307,20 @@ class SnippetImportIT {
                 + page.locator("#m1-result").textContent());
         System.out.println("Browser console before /snippet-other: "
                 + consoleErrors);
-        // The client logs only with vaadin.browserLog in production mode
-        assertEquals(browserLog,
+        // More events do not report the errors again
+        for (int i = 0; i < 3; i++) {
+            page.locator("#m2-box").click();
+            page.locator("#m3-box").click();
+        }
+        assertThat(page.locator("#m2-result")).hasText("event 4: null");
+        page.waitForTimeout(500);
+        // One uncaught error for each event snippet, also without
+        // vaadin.browserLog
+        assertEquals(2,
                 consoleErrors.stream()
-                        .anyMatch(error -> error.contains(NOT_LOADED)),
+                        .filter(error -> error.startsWith("page error")
+                                && error.contains(NOT_LOADED))
+                        .count(),
                 "console errors: " + consoleErrors);
 
         // The router shows /snippet-other, which loads its chunk
