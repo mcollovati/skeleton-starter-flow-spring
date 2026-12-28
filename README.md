@@ -27,7 +27,8 @@ The app:
 ## Install the PRs
 
 `SpringSecurityConfiguration` is not in a 25.5 snapshot yet, so the build needs Flow with both
-PRs. #27806 contains an older state of #27805, so merge the current #27805 into it first:
+PRs. #27806 contains #27805 since head `e372056d6f`. The merge below is only needed when #27805 has
+newer commits:
 
 ```
 # in a vaadin/flow clone
@@ -78,6 +79,23 @@ Open http://localhost:8080/app/ (for the URL mapping cases: http://localhost:808
 | url-mapping | `-Dvaadin.url-mapping=/ui/*` | dash-separated property |
 | lazy | `-Dvaadin.load-on-startup=false` | servlet starts on the first request |
 | override | `-Dspring.profiles.active=override` | the app's `AccessAnnotationChecker` replaces the `@Fallback` bean |
+
+## Results (2026-12-28)
+
+Flow: #27806 head `e372056d6f`, which already contains #27805 head `532aa93829`.
+Vaadin 25.5-SNAPSHOT, Spring Framework 7.1.0, Spring Security 7.2.0, Tomcat 11.0.27 (started
+directly, not with Cargo).
+
+| Case | Result |
+|---|---|
+| default | 13/13 |
+| urlMapping | 13/13 |
+| url-mapping | 13/13 |
+| lazy | 12/13: the first anonymous `GET /` goes to the login view (expected) |
+| override | 12/13: admin does not get `/admin` (expected: the app's bean is used) |
+
+- Same results as on 2026-12-14. No errors in the server logs.
+- The later head `ee32ba96ab` only changes Javadoc.
 
 ## Results (2026-12-14)
 
