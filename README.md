@@ -19,6 +19,7 @@ part of the root build.
 |---|---|---|---|
 | `snippets` | `repro/js-snippets` | #26830 | `docs/CSP-NOTES.md`, `docs/DYNAMIC-IMPORT-NOTES.md` |
 | `triggers` | `repro/trigger-snippets-26889` | #26889 | `docs/TRIGGER-SNIPPETS-NOTES.md` |
+| `initializers` | `demo/js-initializer-27771`, adapted | #27792 | `docs/INITIALIZER-ORDER-NOTES.md` |
 | `errors` | `repro/declared-js-errors-27025` | #27025 | `docs/DECLARED-JS-ERRORS-NOTES.md` |
 | `executejs` | `repro/declare-simple-executejs-calls` | #26699 | `docs/PR-26699-NOTES.md` |
 | `eventdata` | `repro/event-data-snippets` | #25658 | `docs/EVENT-DATA-NOTES.md` |

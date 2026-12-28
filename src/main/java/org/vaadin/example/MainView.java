@@ -18,6 +18,7 @@ import org.vaadin.example.gridvisibility.ConnectorVisibilityView;
 import org.vaadin.example.gridvisibility.GridVisibilityView;
 import org.vaadin.example.gridvisibility.MessageListVisibilityView;
 import org.vaadin.example.gridvisibility.RendererMenuVisibilityView;
+import org.vaadin.example.initializers.InitializerOrderView;
 import org.vaadin.example.pagecalls.PageCallsView;
 import org.vaadin.example.shortcuts.ManyShortcutsView;
 import org.vaadin.example.shortcuts.ShortcutCasesView;
@@ -58,7 +59,8 @@ public class MainView extends VerticalLayout {
                 "docs/TRIGGER-SNIPPETS-NOTES.md",
                 link("Triggers", TriggerSnippetsView.class),
                 link("Paste", PasteSnippetsView.class),
-                link("Initializers", InitializerSnippetsView.class));
+                link("Initializers", InitializerSnippetsView.class),
+                link("Initializer order", InitializerOrderView.class));
         group("Errors of declared JavaScript (vaadin/flow#27025)",
                 "docs/DECLARED-JS-ERRORS-NOTES.md",
                 link("Declared JS errors", DeclaredJsErrorsView.class));
