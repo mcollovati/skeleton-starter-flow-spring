@@ -35,9 +35,10 @@ first run. For another port, set the `PORT` environment variable and
 
 ## Results
 
-2026-12-29. "25.4.1 + fix" is Vaadin 25.4.1 where only `flow-build-tools` is
-replaced, by 25.4.1 with the two commits of the pull request (`8d5b517aff`,
-`e26c4d5923`). The results are the same in the three modes.
+2026-12-29. "25.4.1 + fix" is Vaadin 25.4.1 where only
+`flow-server` and `flow-build-tools` are replaced, by 25.4.1 with the four
+commits of the pull request (up to `a3ddaa768f`). The results are the same in
+the three modes.
 
 | Case | CSS must apply to | 25.4.1 | 25.4.1 + fix |
 |---|---|---|---|
@@ -50,9 +51,9 @@ replaced, by 25.4.1 with the two commits of the pull request (`8d5b517aff`,
 | `css-import`: `@CssImport` and `?inline` | both | pass | pass |
 | `unused-theme`: file in `themes/`, value not used | nothing | **also the document** | pass |
 
-Development bundle, when the application is started again. These were
-tested without the `unused-theme` case, which causes a build on every start
-(see below):
+Development bundle, when the application is started again. These were tested
+with the first two commits of the pull request (up to `e26c4d5923`), without
+the `unused-theme` case:
 
 | Change before the start | Version | Result |
 |---|---|---|
@@ -64,11 +65,11 @@ The last row changes only `flow-build-tools`. A real upgrade changes the
 Vaadin version too, which was not tested here. To build the bundle
 again, delete `src/main/bundles` and `target/dev-bundle`.
 
-## Regression: the bundle is built on every start
+## Fixed regression: the bundle was built on every start
 
-This happens with the fix when a CSS file under `themes/` is imported with
-`?inline` and the value is not used, as in `unused-theme-element.js`. The
-automated test does not check it.
+This happened with the first version of the pull request (`e26c4d5923`), when a
+CSS file under `themes/` was imported with `?inline` and the value was not
+used, as in `unused-theme-element.js`. The automated test does not check it.
 
 Start the application three times with `mvn spring-boot:run`, without `clean`.
 The log says if a "development mode bundle build is needed".
@@ -76,14 +77,14 @@ The log says if a "development mode bundle build is needed".
 | Version | Start 1 | Start 2 | Start 3 |
 |---|---|---|---|
 | 25.4.1 | build | no build | no build |
-| 25.4.1 + fix | build | **build** | **build** |
+| 25.4.1 + fix, `e26c4d5923` | build | **build** | **build** |
+| 25.4.1 + fix, `a3ddaa768f` | build | no build | no build |
 
-With the fix, the log of starts 2 and 3 says
+With `e26c4d5923`, the log of starts 2 and 3 said
 `No hash info for 'themes/foo/themed.css'`.
 
-Other CSS files that are not used do not have the problem: when Vite removes
-them, `vite.generated.ts` still hashes them, but it skips `themes/`. To stop
-the builds, remove `UnusedThemeView` and its link in `MainView`.
+Vite removes a CSS file that is not used from the bundle. `vite.generated.ts`
+hashes such files in a second step, which skipped `themes/`.
 
 ## Test the fix
 
@@ -92,10 +93,10 @@ the builds, remove `UnusedThemeView` and its link in `MainView`.
    ```
    git switch --detach 25.4.1
    git fetch origin pull/28211/head
-   git cherry-pick 8d5b517aff e26c4d5923
+   git cherry-pick 8d5b517aff e26c4d5923 65747bab27 a3ddaa768f
    ```
 
-2. In `flow-build-tools/pom.xml`:
+2. In `flow-server/pom.xml` and `flow-build-tools/pom.xml`:
    - set the parent version to `25.4.1` and add an empty `<relativePath/>` to
      the parent
    - add `<version>25.4.1-pr-28211</version>` below the parent
@@ -104,11 +105,13 @@ the builds, remove `UnusedThemeView` and its link in `MainView`.
    Then:
 
    ```
+   mvn -f flow-server/pom.xml install -Dmaven.test.skip=true
    mvn -f flow-build-tools/pom.xml install -Dmaven.test.skip=true
    ```
 
 3. In this project:
 
    ```
-   mvn clean verify -Pit -Dflow-build-tools.version=25.4.1-pr-28211
+   mvn clean verify -Pit -Dflow-server.version=25.4.1-pr-28211 \
+     -Dflow-build-tools.version=25.4.1-pr-28211
    ```

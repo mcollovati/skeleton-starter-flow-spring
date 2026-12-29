@@ -7,7 +7,8 @@ import com.vaadin.flow.router.Route;
 
 /**
  * The module imports CSS from the themes folder with ?inline and does not use
- * it. With the fix, the dev bundle is built on every start.
+ * it. With the first version of the fix, the dev bundle was built on every
+ * start.
  */
 @Route("unused-theme")
 public class UnusedThemeView extends CaseView {

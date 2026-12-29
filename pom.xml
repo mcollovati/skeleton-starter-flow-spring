@@ -13,9 +13,10 @@
     <properties>
         <java.version>21</java.version>
         <vaadin.version>25.4.1</vaadin.version>
-        <!-- Lets a patched flow-build-tools replace the released one, see
+        <!-- Let patched modules replace the released ones, see
              README.md -->
         <flow-build-tools.version>25.4.1</flow-build-tools.version>
+        <flow-server.version>25.4.1</flow-server.version>
         <!-- "none" starts the application in development mode -->
         <frontend.build.phase>prepare-package</frontend.build.phase>
         <it.jmxPort>9001</it.jmxPort>
@@ -58,6 +59,11 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>flow-server</artifactId>
+                <version>${flow-server.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.vaadin</groupId>
                 <artifactId>flow-build-tools</artifactId>
@@ -133,6 +139,11 @@
                     </execution>
                 </executions>
                 <dependencies>
+                    <dependency>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>flow-server</artifactId>
+                        <version>${flow-server.version}</version>
+                    </dependency>
                     <dependency>
                         <groupId>com.vaadin</groupId>
                         <artifactId>flow-build-tools</artifactId>
