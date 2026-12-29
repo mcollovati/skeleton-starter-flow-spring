@@ -13,6 +13,12 @@
     <properties>
         <java.version>21</java.version>
         <vaadin.version>25.4.1</vaadin.version>
+        <!-- Lets a patched flow-build-tools replace the released one, see
+             README.md -->
+        <flow-build-tools.version>25.4.1</flow-build-tools.version>
+        <!-- "none" starts the application in development mode -->
+        <frontend.build.phase>prepare-package</frontend.build.phase>
+        <it.jmxPort>9001</it.jmxPort>
     </properties>
 
     <parent>
@@ -54,6 +60,12 @@
         <dependencies>
             <dependency>
                 <groupId>com.vaadin</groupId>
+                <artifactId>flow-build-tools</artifactId>
+                <version>${flow-build-tools.version}</version>
+                <classifier>shaded</classifier>
+            </dependency>
+            <dependency>
+                <groupId>com.vaadin</groupId>
                 <artifactId>vaadin-bom</artifactId>
                 <version>${vaadin.version}</version>
                 <type>pom</type>
@@ -91,9 +103,12 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Drives a real browser in InlineCssIT. Downloads its own Chromium
+             on the first run. -->
         <dependency>
-            <groupId>com.vaadin</groupId>
-            <artifactId>browserless-test-spring</artifactId>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.64.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -111,11 +126,20 @@
                 <version>${vaadin.version}</version>
                 <executions>
                     <execution>
+                        <phase>${frontend.build.phase}</phase>
                         <goals>
                             <goal>build-frontend</goal>
                         </goals>
                     </execution>
                 </executions>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.vaadin</groupId>
+                        <artifactId>flow-build-tools</artifactId>
+                        <version>${flow-build-tools.version}</version>
+                        <classifier>shaded</classifier>
+                    </dependency>
+                </dependencies>
             </plugin>
         </plugins>
     </build>
@@ -128,6 +152,11 @@
                     <plugin>
                         <groupId>org.springframework.boot</groupId>
                         <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <jmxPort>${it.jmxPort}</jmxPort>
+                            <!-- Development mode builds the dev bundle first -->
+                            <maxAttempts>600</maxAttempts>
+                        </configuration>
                         <executions>
                             <execution>
                                 <id>start-spring-boot</id>

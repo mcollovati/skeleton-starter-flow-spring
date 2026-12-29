@@ -1,99 +1,114 @@
-# Project Base for Vaadin and Spring Boot
+# Reproducer: CSS imported with `?inline` is also applied to the document
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+Issue: [vaadin/flow#28210](https://github.com/vaadin/flow/issues/28210).
+Fix: [vaadin/flow#28211](https://github.com/vaadin/flow/pull/28211).
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+A `@JsModule` file imports CSS with `?inline`, to use it in its shadow root.
+Flow also adds the CSS file to the generated imports, without `?inline`. Vite
+then applies the styles to the whole page.
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+## Manual steps
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
+1. `mvn spring-boot:run`, or
+   `mvn spring-boot:run -Dspring-boot.run.arguments=--vaadin.frontend.hotdeploy=true`
+2. Open http://localhost:8080/ and select a case. The text of each paragraph
+   says which color it must have.
 
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
+In "The case of the issue" on 25.4.1, the paragraph outside the component is
+red. It must be black.
 
-Once configurations are set clicking `Run` will start the application
+## Automated test
 
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
-
-Clicking on the green run button will start the application.
-
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
-
-
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
-
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+```
+mvn clean verify -Pit
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+This tests a production build. For the other modes, add:
 
-### Live Reload (optional)
+- development bundle: `-Dfrontend.build.phase=none`
+- hot deploy: `-Dfrontend.build.phase=none
+  -Dspring-boot.run.arguments=--vaadin.frontend.hotdeploy=true`
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+`InlineCssIT` uses Playwright for Java, which downloads its own browser on the
+first run. For another port, set the `PORT` environment variable and
+`-Dit.base.url=http://localhost:<port>/`.
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+## Results
 
-## Structure
+2026-12-29. "25.4.1 + fix" is Vaadin 25.4.1 where only `flow-build-tools` is
+replaced, by 25.4.1 with the two commits of the pull request (`8d5b517aff`,
+`e26c4d5923`). The results are the same in the three modes.
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+| Case | CSS must apply to | 25.4.1 | 25.4.1 + fix |
+|---|---|---|---|
+| `issue` | component | **also the document** | pass |
+| `typescript` | component | **also the document** | pass |
+| `nested`: the workaround of the issue | component | pass | pass |
+| `plain`: import without `?inline` | document | pass | pass |
+| `plain-then-inline`: both imports of one file | both | pass | pass |
+| `inline-then-plain`: both imports of one file | both | pass | pass |
+| `css-import`: `@CssImport` and `?inline` | both | pass | pass |
+| `unused-theme`: file in `themes/`, value not used | nothing | **also the document** | pass |
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+Development bundle, when the application is started again. These were
+tested without the `unused-theme` case, which causes a build on every start
+(see below):
 
-## Code Formatting
+| Change before the start | Version | Result |
+|---|---|---|
+| none | 25.4.1 + fix | bundle not built again |
+| edit of `my-element.css`, imported only with `?inline` | 25.4.1 + fix | bundle built again, new color shown |
+| `flow-build-tools` changed from 25.4.1 to 25.4.1 + fix | 25.4.1 + fix | bundle **not** built again: the old bundle still has the bug |
 
-The project includes the Spotless code formatter.
+The last row changes only `flow-build-tools`. A real upgrade changes the
+Vaadin version too, which was not tested here. To build the bundle
+again, delete `src/main/bundles` and `target/dev-bundle`.
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+## Regression: the bundle is built on every start
 
-## Useful links
+This happens with the fix when a CSS file under `themes/` is imported with
+`?inline` and the value is not used, as in `unused-theme-element.js`. The
+automated test does not check it.
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+Start the application three times with `mvn spring-boot:run`, without `clean`.
+The log says if a "development mode bundle build is needed".
+
+| Version | Start 1 | Start 2 | Start 3 |
+|---|---|---|---|
+| 25.4.1 | build | no build | no build |
+| 25.4.1 + fix | build | **build** | **build** |
+
+With the fix, the log of starts 2 and 3 says
+`No hash info for 'themes/foo/themed.css'`.
+
+Other CSS files that are not used do not have the problem: when Vite removes
+them, `vite.generated.ts` still hashes them, but it skips `themes/`. To stop
+the builds, remove `UnusedThemeView` and its link in `MainView`.
+
+## Test the fix
+
+1. In a clone of vaadin/flow:
+
+   ```
+   git switch --detach 25.4.1
+   git fetch origin pull/28211/head
+   git cherry-pick 8d5b517aff e26c4d5923
+   ```
+
+2. In `flow-build-tools/pom.xml`:
+   - set the parent version to `25.4.1` and add an empty `<relativePath/>` to
+     the parent
+   - add `<version>25.4.1-pr-28211</version>` below the parent
+   - replace `${project.version}` with `25.4.1` in the dependencies
+
+   Then:
+
+   ```
+   mvn -f flow-build-tools/pom.xml install -Dmaven.test.skip=true
+   ```
+
+3. In this project:
+
+   ```
+   mvn clean verify -Pit -Dflow-build-tools.version=25.4.1-pr-28211
+   ```
