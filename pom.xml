@@ -13,6 +13,8 @@
     <properties>
         <java.version>21</java.version>
         <vaadin.version>25.5.0-alpha2</vaadin.version>
+        <!-- The Flow build with vaadin/flow#28101, see README.md -->
+        <flow.version>25.5-SNAPSHOT</flow.version>
     </properties>
 
     <parent>
@@ -66,6 +68,14 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- First, so that it wins over the Flow version of vaadin-bom -->
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>flow-bom</artifactId>
+                <version>${flow.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>com.vaadin</groupId>
                 <artifactId>vaadin-bom</artifactId>
@@ -79,16 +89,11 @@
     <dependencies>
         <dependency>
             <groupId>com.vaadin</groupId>
-            <!-- Replace artifactId with vaadin-core to use only free components -->
-            <artifactId>vaadin</artifactId>
+            <artifactId>vaadin-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.vaadin</groupId>
             <artifactId>vaadin-spring-boot-starter</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
         <dependency>
             <groupId>com.vaadin</groupId>
@@ -105,9 +110,12 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Drives a real browser in BrowserReportsIT. Downloads its own
+             browsers on the first run. -->
         <dependency>
-            <groupId>com.vaadin</groupId>
-            <artifactId>browserless-test-spring</artifactId>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.64.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -121,8 +129,18 @@
             </plugin>
             <plugin>
                 <groupId>com.vaadin</groupId>
-                <artifactId>vaadin-maven-plugin</artifactId>
-                <version>${vaadin.version}</version>
+                <!-- Flow's own plugin, to build with ${flow.version} -->
+                <artifactId>flow-maven-plugin</artifactId>
+                <version>${flow.version}</version>
+                <configuration>
+                    <!-- Always bundle the flow-client of the classpath, not
+                         the pre-built production bundle -->
+                    <forceProductionBuild>true</forceProductionBuild>
+                    <!-- The mode of the production build. Only a build with
+                         warn lets vaadin.contentSecurityPolicyOverride choose
+                         any mode at runtime -->
+                    <contentSecurityPolicy>warn</contentSecurityPolicy>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

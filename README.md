@@ -1,99 +1,116 @@
-# Project Base for Vaadin and Spring Boot
+# Reproducer: browser-reported CSP violations in the server log
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+Pull request: [vaadin/flow#28101](https://github.com/vaadin/flow/pull/28101),
+tested at commit `535b32855e`.
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+When Vaadin sends a report-only Content Security Policy, the browser reports
+what the policy would block. With the pull request, Flow's client sends these
+reports to the server, which logs them as warnings.
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+## The app
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
+- `ReportsView` (`/`) has one button for each violation. "Show server log"
+  shows the warnings and errors that the server logged.
+- `src/main/frontend/violations.js` makes the violations in the browser.
+- `/server-log` is the same log as plain text.
+- `/?early=<any id>` adds an image from another origin to the page itself,
+  which the browser reports before Flow's client code has loaded.
 
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
+## Settings
 
-Once configurations are set clicking `Run` will start the application
+The Content Security Policy mode is a build setting since
+[vaadin/flow#28173](https://github.com/vaadin/flow/pull/28173). `pom.xml` sets
+`contentSecurityPolicy` of the Maven plugin to `warn`: only a build with
+`warn` can run with any mode. Development mode ignores the build setting.
 
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
+In `application.properties` or as arguments:
 
-Clicking on the green run button will start the application.
+- `vaadin.contentSecurityPolicyOverride`: `warn` (default here), `strict` or
+  `off`. Sets the mode in development mode, and changes the mode of the build in
+  production mode
+- `repro.existing-header`: `none` (default), `report-only` or `enforced`, a
+  header that the app sets before Vaadin
 
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
+## Flow version
 
+`flow.version` in `pom.xml` is `25.5-SNAPSHOT`. Until the pull request is
+merged, install it first, in a checkout of vaadin/flow:
 
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
-
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+```
+gh pr checkout 28101
+mvn install -DskipTests -pl flow-bom,flow,flow-client,flow-html-components,flow-data,flow-dnd,flow-lit-template,flow-react,flow-push,flow-plugins/flow-maven-plugin,vaadin-dev-server,vaadin-spring -am
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+Use `-nsu` in the commands below, so that Maven does not replace it with a
+newer snapshot. To see the behavior without the pull request, install main
+instead.
 
-### Live Reload (optional)
+## Manual steps
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+1. `mvn -nsu spring-boot:run`
+2. Open http://localhost:8080/ and click the buttons.
+3. Click "Show server log", or look at the console of the server.
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+The server logs the same violation only once. Restart it to see it again.
 
-## Structure
+## Automated test
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+```
+mvn -nsu verify -Pit -DexcludedGroups=finding
+mvn -nsu verify -Pit -Dgroups=finding
+```
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+`BrowserReportsIT` uses Playwright for Java, which downloads its own browsers
+on the first run. Options: `-Dit.browser=firefox`, `-Dit.base.url=...`, and
+`-Dit.reports=false` when the server runs with a setting where nothing must be
+logged.
 
-## Code Formatting
+Tests with the tag `finding` say what the log should have. They fail as long as
+the finding is open.
 
-The project includes the Spotless code formatter.
+## Results on 2026-12-29
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+All production builds are made with the mode `warn`. The setting in the table is
+`vaadin.contentSecurityPolicyOverride`.
 
-## Useful links
+Feature tests (without the tag `finding`):
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+| Flow | Build | Setting | Browser | Result |
+|---|---|---|---|---|
+| pull request | production | `warn` | Chromium | 15 pass |
+| pull request | production | `warn` | Firefox | 14 pass, 1 skipped (1) |
+| pull request | production | `strict` (enforced) | Chromium | nothing logged, as expected |
+| pull request | production | `off` | Chromium | nothing logged, as expected |
+| pull request | development | `strict` | Chromium | 15 pass |
+| pull request | production | `warn`, header `report-only` from the app | Chromium | violations of the app's policy (`img-src`) are logged (2) |
+| main without the pull request | production | `warn` | Chromium | nothing logged: the 12 tests that expect an entry fail |
+
+1. Firefox does not report the worker from a `blob:` URL.
+2. The 5 tests for other directives fail there, since the policy of the app has
+   only `img-src`.
+
+WebKit was not tested.
+
+Finding tests, production build with `warn`. All fail in Chromium and Firefox:
+
+| Test | What happens |
+|---|---|
+| `differentInlineHandlers_bothLogged` | Two different `onclick` attributes, set from Java with `Html`, have the same directive, file, line and column. Only the first is logged, and nothing tells which handler it is |
+| `sampleIsLogged` | "It begins with ..." is never logged. The browser sends a sample only when the directive has `'report-sample'`, and Vaadin's policy does not have it |
+| `otherViolationAfterManyImagesFromOneOrigin_logged` | 150 images from one origin use the limit of 100 for the page. A later `new Function()` is not logged, and nothing says that the limit was reached |
+| `violationWhileUiIsDisabled_logged` | The report is lost when the UI is disabled |
+| `forgedNull_noError` | A `null` report gives a `NullPointerException` in the error handler |
+| `forgedUnicodeLineBreak_replaced` | U+0085 and U+2028 stay in the log entry. `\n` is replaced |
+
+Also seen:
+
+- Violations from before Flow's client code has loaded, and violations inside a
+  `srcdoc` iframe, are not logged. The pull request describes the first one.
+- In development mode a page load without violations logs nothing. With
+  `spring.devtools.livereload.enabled=true`, Vaadin's own connection to the live
+  reload server is logged:
+  `the directive "connect-src" does not allow "ws://localhost:35729/"`.
+- A script that another script adds to the page is no violation, since the
+  policy has `'strict-dynamic'`.
+- With the old property, `--vaadin.contentSecurityPolicy=strict`, the app does
+  not start, and the message names the build setting and the override.
