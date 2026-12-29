@@ -1,99 +1,112 @@
-# Project Base for Vaadin and Spring Boot
+# Reproducer: UI hangs when a push message is lost while a client message is pending
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+Issue: [vaadin/flow#28174](https://github.com/vaadin/flow/issues/28174).
+Fix: [vaadin/flow#28205](https://github.com/vaadin/flow/pull/28205).
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+With `@Push(transport = Transport.WEBSOCKET)`, a push message is lost and the
+user clicks a button before the client gives up waiting for it (5 seconds).
+The client then sends the click again every 5 seconds and never asks for the
+resynchronization. The UI stays in the `loading` state until the page is
+reloaded.
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+## The app
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
+- `PushView` (`/`) pushes a counter every 500 ms and counts button clicks on
+  the server.
+- `lossy-push.js` is inlined into the page. It loses messages of the push
+  WebSocket, selected with the `lose` query parameter, and logs what happens
+  after that in the browser console and in `window.lossyPush.log`.
 
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
+## Manual steps
 
-Once configurations are set clicking `Run` will start the application
+1. `mvn spring-boot:run`
+2. Open http://localhost:8080/?lose=push
+3. The counter stops at 5: one push message was lost. Click the button within
+   5 seconds.
 
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
+Expected: about 5 seconds after the loss the counter goes on and the click is
+counted once. Actual on 25.4.1: the counter stays at 5 and the click at 0.
+Without the click, or with `/?lose=push&transport=WEBSOCKET_XHR`, the UI
+recovers.
 
-Clicking on the green run button will start the application.
+## Automated test
 
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
-
-
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
-
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+```
+mvn verify -Pit
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+`LostPushIT` opens the page in Chromium with Playwright for Java, which
+downloads its own browser on the first run. For another port, set the `PORT`
+environment variable and `-Dit.base.url=http://localhost:<port>/`.
 
-### Live Reload (optional)
+Results on 2026-12-29, production build. "25.4.1 + fix" is Vaadin 25.4.1 where
+only `flow-client` is replaced, by 25.4.1 with commit `95860fbc12` of the pull
+request.
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+| Test | Lost | 25.4.1 | 25.4.1 + fix |
+|---|---|---|---|
+| `websocket_nothingLost` | nothing | pass | pass |
+| `websocket_pushLost_noClick` | push | pass | pass |
+| `websocketXhr_pushLost_clickPending` | push | pass | pass |
+| `websocket_pushLost_clickPending` | push | **hangs** | pass, resync 5 s after the loss |
+| `websocket_pushAndResponseLost` | push, response to the click | **hangs** | pass, resync 5.5 s after the loss |
+| `websocket_pushAndClickLost` | push, click | **hangs** | pass, resync 11 s after the loss |
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+Every test also checks that the click is counted exactly once and that a new
+click works after the recovery.
 
-## Structure
+`websocket_pushLost_clickPending` on 25.4.1:
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+```
+  3.10s LOST server push     syncId=7 clientId=1
+  3.11s      client message  clientId=1 CLICK
+  3.12s      server response syncId=8 clientId=2
+  8.12s      client message  clientId=1 CLICK
+  8.12s      server response syncId=8 clientId=2
+ 13.12s      client message  clientId=1 CLICK
+ 13.12s      server response syncId=8 clientId=2
+ ... the same every 5 seconds
+```
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+With the fix (the last click is the new click of the test):
 
-## Code Formatting
+```
+  3.46s LOST server push     syncId=7 clientId=1
+  3.47s      client message  clientId=1 CLICK
+  3.48s      server response syncId=8 clientId=2
+  8.49s      client message  clientId=2 RESYNC
+  8.51s      server response syncId=19 clientId=3 RESYNC
+  9.27s      client message  clientId=3 CLICK
+  9.29s      server response syncId=21 clientId=4
+```
 
-The project includes the Spotless code formatter.
+In `websocket_pushAndClickLost` the server never received the click, so the
+client must send it again before the resynchronization. That is why it needs
+one more round of 5 seconds.
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+## Test the fix
 
-## Useful links
+1. In a clone of vaadin/flow:
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+   ```
+   git switch --detach 25.4.1
+   git fetch origin pull/28205/head
+   git cherry-pick 95860fbc12e82ba52cad8572d0a821a2a4a40be0
+   ```
+
+2. In `flow-client/pom.xml`, set the parent version to `25.4.1`, add an empty
+   `<relativePath/>` to the parent, and add
+   `<version>25.4.1-pr-28205</version>` below the parent. Then:
+
+   ```
+   mvn -f flow-client/pom.xml install -DskipTests
+   ```
+
+3. In this project:
+
+   ```
+   mvn clean verify -Pit -Dflow-client.version=25.4.1-pr-28205
+   ```
+
+`pom.xml` sets `forceProductionBuild`, because the pre-built production bundle
+contains the released `flow-client`.

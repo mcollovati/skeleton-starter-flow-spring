@@ -13,6 +13,7 @@
     <properties>
         <java.version>21</java.version>
         <vaadin.version>25.4.1</vaadin.version>
+        <flow-client.version>25.4.1</flow-client.version>
     </properties>
 
     <parent>
@@ -52,6 +53,13 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Lets a patched flow-client replace the released one, see
+                 README.md -->
+            <dependency>
+                <groupId>com.vaadin</groupId>
+                <artifactId>flow-client</artifactId>
+                <version>${flow-client.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.vaadin</groupId>
                 <artifactId>vaadin-bom</artifactId>
@@ -91,9 +99,12 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Drives a real browser in LostPushIT. Downloads its own Chromium
+             on the first run. -->
         <dependency>
-            <groupId>com.vaadin</groupId>
-            <artifactId>browserless-test-spring</artifactId>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.64.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -109,6 +120,11 @@
                 <groupId>com.vaadin</groupId>
                 <artifactId>vaadin-maven-plugin</artifactId>
                 <version>${vaadin.version}</version>
+                <configuration>
+                    <!-- Always bundle the flow-client of the classpath, not
+                         the pre-built production bundle -->
+                    <forceProductionBuild>true</forceProductionBuild>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>
