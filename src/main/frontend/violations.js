@@ -1,7 +1,7 @@
 // Each function violates Vaadin's strict policy once, except where noted. The
-// id makes the URL unique, since the server logs a violation only once.
+// id makes the origin unique, since the server logs an origin only once.
 
-const otherOrigin = (id) => `https://blocked.invalid/${id}.png`;
+const otherOrigin = (id) => `https://${id}.blocked.invalid/a.png?token=secret`;
 
 function createImage(id) {
   const image = document.createElement('img');
@@ -80,8 +80,16 @@ const violations = {
     }
   },
 
-  floodThenEval: (id) => {
-    violations.flood(id);
+  manyFromOneOrigin: (id) => {
+    for (let i = 0; i < 150; i++) {
+      const image = createImage(id);
+      image.src = otherOrigin(id).replace('a.png', `${i}.png`);
+      document.body.append(image);
+    }
+  },
+
+  manyFromOneOriginThenEval: (id) => {
+    violations.manyFromOneOrigin(id);
     setTimeout(() => new Function('return "after the flood"'), 1000);
   },
 

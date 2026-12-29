@@ -1,7 +1,7 @@
 # Reproducer: browser-reported CSP violations in the server log
 
 Pull request: [vaadin/flow#28101](https://github.com/vaadin/flow/pull/28101),
-tested at commit `535b32855e`.
+tested at commit `4de218acce`.
 
 When Vaadin sends a report-only Content Security Policy, the browser reports
 what the policy would block. With the pull request, Flow's client sends these
@@ -51,13 +51,13 @@ instead.
 2. Open http://localhost:8080/ and click the buttons.
 3. Click "Show server log", or look at the console of the server.
 
-The server logs the same violation only once. Restart it to see it again.
+The server logs the same violation only once, and one origin counts as one
+violation. Restart it to see it again.
 
 ## Automated test
 
 ```
-mvn -nsu verify -Pit -DexcludedGroups=finding
-mvn -nsu verify -Pit -Dgroups=finding
+mvn -nsu verify -Pit
 ```
 
 `BrowserReportsIT` uses Playwright for Java, which downloads its own browsers
@@ -65,49 +65,33 @@ on the first run. Options: `-Dit.browser=firefox`, `-Dit.base.url=...`, and
 `-Dit.reports=false` when the server runs with a setting where nothing must be
 logged.
 
-Tests with the tag `finding` say what the log should have. They fail as long as
-the finding is open.
-
 ## Results on 2026-12-29
 
 All production builds are made with the mode `warn`. The setting in the table is
-`vaadin.contentSecurityPolicyOverride`.
+`vaadin.contentSecurityPolicyOverride`. All runs are with Chromium.
 
-Feature tests (without the tag `finding`):
+| Build | Setting | Result at `4de218acce` |
+|---|---|---|
+| production | `warn` | 23 pass |
+| development | `strict` | 23 pass |
+| production | `strict` (enforced) | nothing logged, as expected |
+| production | `off` | nothing logged, as expected |
 
-| Flow | Build | Setting | Browser | Result |
-|---|---|---|---|---|
-| pull request | production | `warn` | Chromium | 15 pass |
-| pull request | production | `strict` (enforced) | Chromium | nothing logged, as expected |
-| pull request | production | `off` | Chromium | nothing logged, as expected |
-| pull request | development | `strict` | Chromium | 15 pass |
-| pull request | production | `warn`, header `report-only` from the app | Chromium | violations of the app's policy (`img-src`) are logged (1) |
-| main without the pull request | production | `warn` | Chromium | nothing logged: the 12 tests that expect an entry fail |
+These cases failed at the first reviewed commit, `535b32855e`, and pass now:
 
-1. The 5 tests for other directives fail there, since the policy of the app has
-   only `img-src`.
-
-Other browsers are not part of these results.
-
-Finding tests, production build with `warn`. All fail in Chromium:
-
-| Test | What happens |
+| Test | Before |
 |---|---|
-| `differentInlineHandlers_bothLogged` | Two different `onclick` attributes, set from Java with `Html`, have the same directive, file, line and column. Only the first is logged, and nothing tells which handler it is |
-| `sampleIsLogged` | "It begins with ..." is never logged. The browser sends a sample only when the directive has `'report-sample'`, and Vaadin's policy does not have it |
-| `otherViolationAfterManyImagesFromOneOrigin_logged` | 150 images from one origin use the limit of 100 for the page. A later `new Function()` is not logged, and nothing says that the limit was reached |
-| `violationWhileUiIsDisabled_logged` | The report is lost when the UI is disabled |
-| `forgedNull_noError` | A `null` report gives a `NullPointerException` in the error handler |
-| `forgedUnicodeLineBreak_replaced` | U+0085 and U+2028 stay in the log entry. `\n` is replaced |
+| `differentInlineHandlers_bothLogged` | Only the first of two `onclick` attributes was logged, without its code |
+| `sampleIsLogged` | The policy had no `'report-sample'`, so the browser sent no sample |
+| `otherViolationAfterManyImagesFromOneOrigin_logged` | 150 images from one origin used up the limit of the page |
+| `violationWhileUiIsDisabled_logged` | The report was lost |
+| `forgedNull_noError` | `NullPointerException` in the error handler |
+| `forgedUnicodeLineBreak_replaced` | U+0085 and U+2028 stayed in the log entry |
 
 Also seen:
 
 - Violations from before Flow's client code has loaded, and violations inside a
   `srcdoc` iframe, are not logged. The pull request describes the first one.
-- In development mode a page load without violations logs nothing. With
-  `spring.devtools.livereload.enabled=true`, Vaadin's own connection to the live
-  reload server is logged:
-  `the directive "connect-src" does not allow "ws://localhost:35729/"`.
 - A script that another script adds to the page is no violation, since the
   policy has `'strict-dynamic'`.
 - With the old property, `--vaadin.contentSecurityPolicy=strict`, the app does

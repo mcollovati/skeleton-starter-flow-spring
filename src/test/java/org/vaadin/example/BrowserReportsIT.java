@@ -18,7 +18,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -103,7 +102,7 @@ class BrowserReportsIT {
     void frameFromOtherOrigin() {
         violate("frame");
         assertLogged(1, entry -> entry.contains("\"frame-src\"")
-                && entry.contains("https://blocked.invalid"));
+                && entry.contains(".blocked.invalid"));
     }
 
     @Test
@@ -161,6 +160,9 @@ class BrowserReportsIT {
         int logged = count(entry -> entry.contains(id));
         if (REPORTS) {
             assertTrue(logged > 50 && logged <= 100, "logged " + logged);
+            assertEquals(1, entries().stream()
+                    .filter(entry -> entry.contains("has now sent 100"))
+                    .count(), "notes about the limit");
         } else {
             assertEquals(0, logged);
         }
@@ -209,23 +211,40 @@ class BrowserReportsIT {
         assertEquals(0, count(entry -> entry.contains(id)));
     }
 
-    // Review findings: what the server log should have. They fail as long as
-    // the finding is open
+    // Findings of the first review
 
-    /** The second handler has the same key as the first. */
     @Test
-    @Tag("finding")
+    void manyImagesFromOneOrigin_oneEntryWithoutQuery() {
+        String id = violate("manyFromOneOrigin");
+        assertLogged(1, entry -> entry.contains(id)
+                && !entry.contains("secret"));
+    }
+
+    @Test
+    void message_saysWhatToDo() {
+        String id = violate("image");
+        assertLogged(1, entry -> entry.contains("nothing is blocked yet")
+                && entry.contains("add \"https://" + id + ".blocked.invalid\"")
+                && entry.contains("getContentSecurityPolicy()"));
+    }
+
+    /** Flow's client adds both at the same place in its code. */
+    @Test
     void differentInlineHandlers_bothLogged() {
         assumeTrue(REPORTS);
         page.click("#first-handler");
         page.click("#second-handler");
-        assertLogged(1, entry -> entry.contains("window.first"));
-        assertLogged(1, entry -> entry.contains("window.second"));
+        page.waitForTimeout(1500);
+        // Chromium reports a handler when it is set and when it runs
+        for (String code : List.of("window.first = 1", "window.second = 2")) {
+            assertTrue(count(entry -> entry.contains(code)) > 0,
+                    () -> code + " is missing. Server log:\n"
+                            + String.join("\n", entries()));
+        }
     }
 
-    /** Without 'report-sample' in the policy the browser sends no sample. */
+    /** The policy needs 'report-sample' for this. */
     @Test
-    @Tag("finding")
     void sampleIsLogged() {
         assumeTrue(REPORTS);
         violate("evalForSample");
@@ -234,19 +253,17 @@ class BrowserReportsIT {
                 () -> "Server log:\n" + String.join("\n", entries()));
     }
 
-    /** One missing origin uses up the limit of the page. */
+    /** One missing origin must not use up the limit of the page. */
     @Test
-    @Tag("finding")
     void otherViolationAfterManyImagesFromOneOrigin_logged() {
         assumeTrue(REPORTS);
         int before = count(BrowserReportsIT::isEval);
-        violate("floodThenEval");
+        violate("manyFromOneOriginThenEval");
         page.waitForTimeout(1500);
         assertLogged(before + 1, BrowserReportsIT::isEval);
     }
 
     @Test
-    @Tag("finding")
     void violationWhileUiIsDisabled_logged() {
         assumeTrue(REPORTS);
         page.click("#disable-ui");
@@ -258,7 +275,6 @@ class BrowserReportsIT {
     }
 
     @Test
-    @Tag("finding")
     void forgedUnicodeLineBreak_replaced() {
         assumeTrue(REPORTS);
         String id = violate("forgedUnicodeLineBreak");
@@ -267,7 +283,6 @@ class BrowserReportsIT {
     }
 
     @Test
-    @Tag("finding")
     void forgedNull_noError() {
         assumeTrue(REPORTS);
         long before = entries().stream()

@@ -45,9 +45,11 @@ public class ReportsView extends VerticalLayout {
         addCase("twoEvalsSamePlace",
                 "Two different strings, same eval() call: one entry");
         addCase("srcdocFrame", "Image inside a srcdoc iframe");
-        addCase("flood", "150 different images: at most 100 for a page");
-        addCase("floodThenEval",
-                "The same, then new Function(): is the second one logged?");
+        addCase("flood",
+                "Images from 150 origins: at most 100 for a page, and a note");
+        addCase("manyFromOneOrigin", "150 images from one origin: one entry");
+        addCase("manyFromOneOriginThenEval",
+                "The same, then new Function(): both are logged");
         addCase("forgedLineBreak", "Forged report with a line break");
 
         addCase("forgedUnicodeLineBreak",
@@ -66,8 +68,8 @@ public class ReportsView extends VerticalLayout {
                 event -> {
                     event.getSource().getUI().orElseThrow().getElement()
                             .setEnabled(false);
-                    Image image = new Image("https://blocked.invalid/disabled-"
-                            + UUID.randomUUID() + ".png", "");
+                    Image image = new Image("https://" + UUID.randomUUID()
+                            + ".blocked.invalid/disabled.png", "");
                     image.setId("disabled-image");
                     add(image);
                 });

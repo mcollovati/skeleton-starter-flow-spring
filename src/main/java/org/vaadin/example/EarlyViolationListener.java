@@ -22,7 +22,7 @@ public class EarlyViolationListener implements VaadinServiceInitListener {
                         .attr("href", "data:,");
                 response.getDocument().body().prependElement("img")
                         .attr("alt", "").attr("src",
-                                "https://blocked.invalid/early-" + id + ".png");
+                                "https://" + id + ".blocked.invalid/early.png");
             }
         });
     }
