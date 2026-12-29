@@ -78,20 +78,18 @@ Feature tests (without the tag `finding`):
 | Flow | Build | Setting | Browser | Result |
 |---|---|---|---|---|
 | pull request | production | `warn` | Chromium | 15 pass |
-| pull request | production | `warn` | Firefox | 14 pass, 1 skipped (1) |
 | pull request | production | `strict` (enforced) | Chromium | nothing logged, as expected |
 | pull request | production | `off` | Chromium | nothing logged, as expected |
 | pull request | development | `strict` | Chromium | 15 pass |
-| pull request | production | `warn`, header `report-only` from the app | Chromium | violations of the app's policy (`img-src`) are logged (2) |
+| pull request | production | `warn`, header `report-only` from the app | Chromium | violations of the app's policy (`img-src`) are logged (1) |
 | main without the pull request | production | `warn` | Chromium | nothing logged: the 12 tests that expect an entry fail |
 
-1. Firefox does not report the worker from a `blob:` URL.
-2. The 5 tests for other directives fail there, since the policy of the app has
+1. The 5 tests for other directives fail there, since the policy of the app has
    only `img-src`.
 
-WebKit was not tested.
+Other browsers are not part of these results.
 
-Finding tests, production build with `warn`. All fail in Chromium and Firefox:
+Finding tests, production build with `warn`. All fail in Chromium:
 
 | Test | What happens |
 |---|---|
