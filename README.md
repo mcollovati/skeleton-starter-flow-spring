@@ -36,7 +36,7 @@ mvn clean verify -Dflow.version=<version without the PR>
 ```
 
 `tests/target/results.md` has the result table, `tests/target/app-logs` the log of each app.
-The build fails on the PR, because of the regressions below.
+The build passes on the PR and fails without it.
 
 ## Checks
 
@@ -47,7 +47,7 @@ no access outside the mapping, login as `user` and `admin`, private view, admin 
 
 ## Results (2026-12-30)
 
-PR head `22e7db5555`, base `2589d654fc` (the commit of `main` that the PR contains). Vaadin
+PR head `5dc4eb234c`, base `2589d654fc` (the commit of `main` that the PR contains). Vaadin
 25.5-SNAPSHOT, Spring Boot 4.2.0, Tomcat 11.0.27. The `boot-*` and `bootwar-*` results are the same.
 
 | Case | Servlet mapping | `vaadin.urlMapping` | Base | PR | |
@@ -63,23 +63,28 @@ PR head `22e7db5555`, base `2589d654fc` (the commit of `main` that the PR contai
 | boot-own-vaadin-folder | `/ui/*` and `/VAADIN/*` | not set | 2/14 | 14/14 | fixed |
 | boot-own-early-filter | `/ui/*`, a filter bean needs the `SecurityFilterChain` | not set | 1/14 | 7/14 | limitation |
 | boot-own-early-filter-same | the same | `/ui/*` | 14/14 | 14/14 | |
-| boot-own-two-mappings | `/ui/*` and `/app2/*` | `/ui/*` | 14/14 | 2/14 | **regression** |
-| boot-own-exact-mapping | `/ui/*` and `/ui` | `/ui/*` | 14/14 | 9/14 | **regression** |
+| boot-own-two-mappings | `/ui/*` and `/app2/*` | `/ui/*` | 14/14 | 14/14 | failed at `22e7db5555` |
+| boot-own-exact-mapping | `/ui/*` and `/ui` | `/ui/*` | 14/14 | 14/14 | failed at `22e7db5555` |
+| boot-own-two-mappings-unset | `/ui/*` and `/app2/*`, checked under `/app2/` | not set | 2/14 | 14/14 | fixed |
+| boot-vaadin-root-slash | Vaadin's own, `/*` | `/` | 13/13 | 13/13 | |
+| boot-own-slash | `/ui/*` | `/ui/` | 14/14 | 14/14 | |
+| boot-own-second-unset | `/ui/*`, and a second servlet `/second/*` | not set | 1/14 | 7/14 | limitation |
 | boot-second-last | Vaadin's own, and a second servlet `/second/*` | `/ui/*` | 14/14 | 14/14 | |
-| boot-second-first | the same, the second servlet starts first | `/ui/*` | 14/14 | 6/14 | **regression** |
+| boot-second-first | the same, the second servlet starts first | `/ui/*` | 14/14 | 14/14 | failed at `22e7db5555` |
 | mvc-root | Vaadin's own, `/*` | not set | 13/13 | 13/13 | |
 | mvc-ui | Vaadin's own, `/ui/*` | `/ui/*` | 14/14 | 14/14 | |
 | mvc-ui-path-rules | the same, `RoutePathAccessChecker` | `/ui/*` | 14/14 | 14/14 | |
 | mvc-ui-lazy | the same, starts on the first request | `/ui/*` | 14/14 | 14/14 | |
-| mvc-root-extra-mapping | Vaadin's own `/*`, and the app adds `/extra/*` | not set | 13/13 | 5/13 | **regression** |
+| mvc-root-extra-mapping | Vaadin's own `/*`, and the app adds `/extra/*` | not set | 13/13 | 13/13 | failed at `22e7db5555` |
 | custom-register-first-unset | `/ui/*` | not set | 2/15 | 15/15 | fixed |
 | custom-register-first-different | `/ui/*` | `/other/*` | 2/15 | 15/15 | fixed |
 | custom-register-first-root | `/*` | `/other/*` | 1/14 | 14/14 | fixed |
 | custom-register-first-lazy | `/ui/*`, starts on the first request | not set | 2/15 | 15/15 | fixed |
 | custom-register-first-path-rules | `/ui/*`, `RoutePathAccessChecker` | not set | 4/15 | 15/15 | fixed |
 | custom-register-first-vaadin-folder | `/ui/*` and `/VAADIN/*` | not set | 2/15 | 15/15 | fixed |
-| custom-register-first-two-mappings | `/ui/*` and `/app2/*` | `/ui/*` | 15/15 | 2/15 | **regression** |
-| custom-register-first-second-first | `/ui/*`, and a second servlet `/second/*` that starts first | `/ui/*` | 15/15 | 7/15 | **regression** |
+| custom-register-first-two-mappings | `/ui/*` and `/app2/*` | `/ui/*` | 15/15 | 15/15 | failed at `22e7db5555` |
+| custom-register-first-second-first | `/ui/*`, and a second servlet `/second/*` that starts first | `/ui/*` | 15/15 | 15/15 | failed at `22e7db5555` |
+| custom-register-first-slash | `/ui/*` | `/ui/` | 15/15 | 15/15 | |
 | custom-refresh-first-same | `/ui/*` | `/ui/*` | 15/15 | 15/15 | |
 | custom-refresh-first-unset | `/ui/*` | not set | 1/15 | 7/15 | limitation |
 | custom-refresh-first-path-rules-unset | `/ui/*`, `RoutePathAccessChecker` | not set | 3/15 | 6/15 | limitation |
@@ -87,22 +92,12 @@ PR head `22e7db5555`, base `2589d654fc` (the commit of `main` that the PR contai
 `register-first` and `refresh-first` tell whether the app registers the servlet before or after it
 refreshes the application context. flow-issue-28055 refreshes first.
 
-### Regressions
+### Regressions in the first version, now fixed
 
-These apps set `vaadin.urlMapping` to the mapping they use (or keep the default root mapping) and
-work without the PR. In all of them the PR denies too much; no check found a page that is open by
-mistake.
-
-- **Two mappings on one servlet.** The PR takes the first mapping in alphabetical order (`/app2/*`)
-  and ignores the property. Everything under `/ui/` is blocked. No warning.
-- **`/ui/*` and `/ui`.** `/ui` sorts first. It is an exact mapping, so no path under `/ui/` matches.
-  No warning.
-- **A second Vaadin servlet that starts first.** The PR uses `/second/*`, so the public views under
-  `/ui/` need a login and UIDL requests are blocked. The warning says to set `vaadin.urlMapping` to
-  `/second/*`. That is wrong advice in the `boot` app, where Vaadin's own servlet takes its mapping
-  from this property.
-- **An extra mapping on Vaadin's root servlet.** `/extra/*` replaces `/*`. The warning again says to
-  change the property.
+The first tested head (`22e7db5555`) blocked too much in apps that work without the PR: two mappings
+on one servlet, `/ui/*` together with `/ui`, a second Vaadin servlet that starts first, and an extra
+mapping on Vaadin's root servlet. Since `59a9e516da` the property is used when a registered Vaadin
+servlet has that mapping, and `/vaadinServlet/*` always counts as `/*`. All these cases pass.
 
 ### Limitations
 
@@ -114,6 +109,8 @@ the login page and the static files keep the property value. A warning is logged
   Spring Security.
 - It also happens with Spring Boot and one Vaadin servlet, when a filter bean needs the
   `SecurityFilterChain` (`boot-own-early-filter`).
+- With several Vaadin servlets, the mapping is only known when one of them has started
+  (`boot-own-second-unset`). When the property has the mapping of one of them, it works at once.
 
 ### Not tested
 

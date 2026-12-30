@@ -71,6 +71,17 @@ class UrlMappingIT {
                 CaseSpec.of(id + "own-exact-mapping", app, "/ui",
                         "app.servlet-mapping=/ui/*,/ui",
                         "vaadin.url-mapping=/ui/*"),
+                // Not set: the first mapping in alphabetical order is used
+                CaseSpec.of(id + "own-two-mappings-unset", app, "/app2",
+                        "app.servlet-mapping=/ui/*,/app2/*"),
+                // The property in another form than the servlet mapping
+                CaseSpec.of(id + "vaadin-root-slash", app, "",
+                        "vaadin.url-mapping=/"),
+                CaseSpec.of(id + "own-slash", app, "/ui", UI,
+                        "vaadin.url-mapping=/ui/"),
+                // Two servlets, and the property matches none of them
+                CaseSpec.of(id + "own-second-unset", app, "/ui", UI,
+                        "app.second-mapping=/second/*").limitation(),
                 // Vaadin's servlet and one more
                 CaseSpec.of(id + "second-last", app, "/ui",
                         "vaadin.url-mapping=/ui/*",
@@ -120,6 +131,8 @@ class UrlMappingIT {
                         "/ui", UI, REGISTER_FIRST, "vaadin.urlMapping=/ui/*",
                         "app.second-mapping=/second/*",
                         "app.second-load-on-startup=0"),
+                CaseSpec.of("custom-register-first-slash", App.CUSTOM, "/ui",
+                        UI, REGISTER_FIRST, "vaadin.urlMapping=/ui/"),
                 // The order of the flow-issue-28055 project
                 CaseSpec.of("custom-refresh-first-same", App.CUSTOM, "/ui", UI,
                         "vaadin.urlMapping=/ui/*"),
