@@ -32,7 +32,7 @@ mvn clean verify -Dflow.version=<version without the PR>
 ```
 
 `tests/target/results.md` has the result table, `tests/target/app-logs` the log of each app.
-The build fails on the PR, because of the two regressions below.
+Known failures do not fail the build.
 
 ## Checks
 
@@ -48,7 +48,7 @@ About 30 for each case, see `Check.java`:
 
 ## Results (2026-12-30)
 
-PR head `c7abf44637`, compared with the `main` that it contains, `53e70071d7`. Vaadin
+PR head `4500dbf6f5`, compared with the `main` that it contains, `53e70071d7`: no regression. Vaadin
 25.5-SNAPSHOT, Spring Boot 4.2.0, Tomcat 11, Jetty 12.1. "ok" means that all checks pass, apart from the
 [known failures](#known-failures). `boot-*` and `bootwar-*` give the same results.
 
@@ -68,7 +68,7 @@ is the purpose of the PR, so the table does not repeat it.
 | boot-decorated-controller | wraps the `vaadinForwardingController` bean | WRAPPER_FILTER | ok | fixed |
 | boot-forwarding-controller | replaces that bean with a `ServletForwardingController` | ok | ok | |
 | boot-second-servlet | second Vaadin servlet at `/second/*` | WRAPPER_FILTER | ok | fixed |
-| boot-second-servlet-root-flag | the same, created with `rootMapping = true` | WRAPPER_FILTER | RIGHT_SERVLET, PUSH_WEBSOCKET | **regression** |
+| boot-second-servlet-root-flag | the same, created with `rootMapping = true` | WRAPPER_FILTER | ok | fixed, [failed before](#fixed-regressions) |
 | boot-second-first | second servlet starts before the root one | WRAPPER_FILTER | ok | fixed |
 | boot-second-first-root-flag | the same, created with `rootMapping = true` | WRAPPER_FILTER | ok | fixed |
 | boot-second-first-renamed | the same, and the root servlet has another name | Vaadin gets no request, 404 | ok | fixed |
@@ -77,35 +77,40 @@ is the purpose of the PR, so the table does not repeat it.
 | mvc-forwarding-controller | replaces the controller bean | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING | ok | fixed |
 | mvc-ui | `vaadin.url-mapping=/ui/*` | ok | ok | |
 | custom-ui | the servlets of flow-issue-28055 | ok | ok | |
-| custom-root, custom-root-lazy | the same with Vaadin at `/*` | ok | API_UNKNOWN | **regression** |
+| custom-root, custom-root-lazy | the same with Vaadin at `/*` | ok | ok | [failed before](#fixed-regressions) |
+| custom-root-default-name | the same, and the servlet is named `springServlet` | ok, API_UNKNOWN is known | ok, API_UNKNOWN is known | |
 | custom-dispatcher-root, custom-dispatcher-root-lazy | root mapping of Vaadin written by hand | WRAPPER_FILTER (Tomcat) | ok | fixed |
 | custom-dispatcher-root-renamed | the same with another servlet name | Vaadin gets no request, 404 | ok | fixed |
 
 `mvcjetty-*` and `customjetty-*` give the same results as `mvc-*` and `custom-*`, except that
 WRAPPER_FILTER also passes on `main`.
 
-### Regressions
+In the full run on the PR, PUSH_LONG_POLLING failed once in `boot-ui` with a timeout. The case passed in
+7 more runs on the PR and in 6 on `main`. With `/ui/*`, requests do not go through the code of the PR.
 
-Both have the same cause. Each `SpringServlet` created with `rootMapping = true` registers itself as
+### Fixed regressions
+
+The PR had two regressions at `c7abf44637`. `0231c6d1fc` fixes both with change A below. The cause was
+the same: each `SpringServlet` created with `rootMapping = true` registered itself as
 the target of Spring MVC, whatever its name and its real mapping are.
 
 - **Unknown REST paths reach Vaadin (`custom-root`).** The app has the Vaadin servlet at `/*`, and a
   `DispatcherServlet` at `/api/*` for its REST API. flow-issue-28055 passes
   `mapping.equals("/*")` as `rootMapping`, so it is `true` here. On `main` there is no servlet
-  named `springServlet`, so an unknown path under `/api/` gives 404. With the PR,
-  `GET /api/nope` gives 200 with the HTML page of the app, and Vaadin handles `/api/probe/unknown` as
-  `/probe/unknown`. A REST client no longer sees that the path is wrong.
-- **A second servlet takes the root (`boot-second-servlet-root-flag`).** The servlet that starts
-  last replaces the first one, so `/second/*` also gets all requests of the root. `rootMapping` should
+  named `springServlet`, so an unknown path under `/api/` gives 404. With the PR at that commit,
+  `GET /api/nope` gave 200 with the HTML page of the app, and Vaadin handled `/api/probe/unknown` as
+  `/probe/unknown`. A REST client did not see that the path is wrong.
+- **A second servlet takes the root (`boot-second-servlet-root-flag`).** The servlet that started
+  last replaced the first one, so `/second/*` also got all requests of the root. `rootMapping` should
   be `false` for such a servlet, but the wrong value has no such effect on `main`.
 
-### Possible fixes
+### Compared fixes
 
-Two changes on top of the PR, each run with all 54 cases. Known failures are left out. A was run on
-`c7abf44637`, B only on the PR before that merge of `main` (`23bd600798` merged with `2589d654fc`), where the
+Two changes on top of the PR, each run with the 54 cases of that time. The PR now has A. Known failures
+are left out. A was run on `c7abf44637`, B only on the PR before that merge of `main` (`23bd600798` merged with `2589d654fc`), where the
 results of `main`, the PR and A were the same.
 
-| Case (`boot-*` and `bootwar-*`) | main | PR | A: mapping check | B: attribute of `VaadinServlet` |
+| Case (`boot-*` and `bootwar-*`) | main | PR at `c7abf44637` | A: mapping check | B: attribute of `VaadinServlet` |
 |---|---|---|---|---|
 | `custom-root*`, `customjetty-root*` | ok | **API_UNKNOWN** | ok | ok |
 | second-servlet-root-flag | forwarded | **wrong servlet** | ok | ok |
@@ -139,9 +144,11 @@ requests of the root are still forwarded, and a root servlet with another name g
 
 They fail with and without the PR, for another reason. `CaseSpec.knownFailures` lists them.
 
-- **Uploads without Spring Boot get 403** when the servlet that takes the request is mapped to
+- **Uploads without Spring Boot get 403** (vaadin/flow#28219) when the servlet that takes the request is mapped to
   `/*` (`mvc` with the root mapping, `custom-root`). The path has a leading slash, and
   `HandlerHelper.isUploadRequest` does not expect it, so the CSRF filter blocks the request.
+- **Unknown REST paths reach Vaadin in `custom-root-default-name`.** The app maps the servlet to `/*` itself,
+  but names it `springServlet`. Spring MVC finds it by this name and forwards the request.
 - **Long polling needs async**, so it does not work in `mvc-async-off`.
 - **An app that forwards by itself** (`*-forwarding-controller`) keeps the WRAPPER_FILTER problem in
   Tomcat.

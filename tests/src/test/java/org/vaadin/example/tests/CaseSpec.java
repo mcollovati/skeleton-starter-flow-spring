@@ -115,6 +115,11 @@ record CaseSpec(String id, App app, String prefix,
             // The app itself forwards, and Tomcat ends the response after it
             known.add(Check.WRAPPER_FILTER);
         }
+        if (get("app.layout").equals("ROOT")
+                && get("app.servlet-name").equals("springServlet")) {
+            // Found by its name, so Spring MVC forwards unknown paths to it
+            known.add(Check.API_UNKNOWN);
+        }
         return known;
     }
 

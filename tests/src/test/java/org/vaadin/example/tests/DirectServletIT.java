@@ -100,6 +100,8 @@ class DirectServletIT {
                 CaseSpec.of(id + "root", app, "", "app.layout=ROOT"),
                 CaseSpec.of(id + "root-lazy", app, "", "app.layout=ROOT",
                         "app.load-on-startup=-1"),
+                CaseSpec.of(id + "root-default-name", app, "",
+                        "app.layout=ROOT", "app.servlet-name=springServlet"),
                 // The root mapping of Vaadin, written by hand
                 CaseSpec.of(id + "dispatcher-root", app, "", dispatcherRoot,
                         "app.servlet-name=springServlet"),
