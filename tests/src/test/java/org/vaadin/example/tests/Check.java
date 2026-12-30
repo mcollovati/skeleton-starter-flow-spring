@@ -9,6 +9,8 @@ enum Check {
     PATHS("servletPath, pathInfo and requestURI of an encoded path are as with a servlet at /*"),
     RIGHT_SERVLET("the root Vaadin servlet handles the request"),
     ASYNC_SUPPORTED("requests of Vaadin support async"),
+    OPTIONS("Spring MVC answers OPTIONS with an Allow header, and Vaadin does not get it"),
+    OTHER_METHODS("PUT, DELETE and PATCH reach Vaadin"),
     // Responses of the servlet
     HEADERS("page, static file, init, sendError and redirect have the security headers"),
     HEAD("a HEAD request gives 200 without a body"),
@@ -39,7 +41,10 @@ enum Check {
     EXCLUDED_URL("vaadin.exclude-urls does not reach Vaadin"),
     ERROR_PAGE("a Vaadin page as the error page of the container works"),
     API_UNKNOWN("an unknown path under /api/ gives 404 and does not reach Vaadin"),
-    SECOND_SERVLET("the second Vaadin servlet handles /second/*");
+    SECOND_SERVLET("the second Vaadin servlet handles /second/*"),
+    // The end
+    STOP("the app stops without an error"),
+    STOP_UNUSED("the app stops without an error when the Vaadin servlet never started");
 
     final String description;
 

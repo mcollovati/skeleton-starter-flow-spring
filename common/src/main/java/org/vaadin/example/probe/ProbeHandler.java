@@ -76,6 +76,7 @@ public class ProbeHandler implements VaadinServiceInitListener, RequestHandler {
         VaadinServlet servlet = VaadinServlet.getCurrent();
         return """
                 servlet=%s
+                method=%s
                 servletPath=%s
                 pathInfo=%s
                 requestUri=%s
@@ -85,7 +86,7 @@ public class ProbeHandler implements VaadinServiceInitListener, RequestHandler {
                 requestContext=%s
                 decorated=%s
                 user=%s
-                """.formatted(servlet.getServletName(),
+                """.formatted(servlet.getServletName(), request.getMethod(),
                 request.getServletPath(), request.getPathInfo(),
                 request.getRequestURI(), request.getDispatcherType(),
                 request.getAttribute(DispatchTrace.ATTRIBUTE),

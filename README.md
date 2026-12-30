@@ -38,17 +38,19 @@ Known failures do not fail the build.
 
 About 30 for each case, see `Check.java`:
 
-- how the request reaches Vaadin: 20 parallel first requests, dispatcher type, paths, async support
+- how the request reaches Vaadin: 20 parallel first requests, dispatcher type, paths, async support,
+  `OPTIONS`, and other HTTP methods
 - responses of the servlet: security headers, `sendError`, redirect, exception, HEAD, flush, 204,
   and a filter that writes the response after the servlet (`ShallowEtagHeaderFilter`)
 - Vaadin: view, static files, 5 MB download, uploads, push with long polling and with a WebSocket
 - Spring Security: redirect to the login view, login, roles
 - Spring MVC next to Vaadin: REST endpoint, async endpoint, forward to a Vaadin page, resource
   handler, `vaadin.exclude-urls`, error page, unknown REST path
+- stopping the app, also when the Vaadin servlet never started
 
 ## Results (2026-12-30)
 
-PR head `4500dbf6f5`, compared with the `main` that it contains, `53e70071d7`: no regression. Vaadin
+PR head `75c2a7608b`, compared with the `main` that it contains, `53e70071d7`: no regression. Vaadin
 25.5-SNAPSHOT, Spring Boot 4.2.0, Tomcat 11, Jetty 12.1. "ok" means that all checks pass, apart from the
 [known failures](#known-failures). `boot-*` and `bootwar-*` give the same results.
 
@@ -72,9 +74,9 @@ is the purpose of the PR, so the table does not repeat it.
 | boot-second-first | second servlet starts before the root one | WRAPPER_FILTER | ok | fixed |
 | boot-second-first-root-flag | the same, created with `rootMapping = true` | WRAPPER_FILTER | ok | fixed |
 | boot-second-first-renamed | the same, and the root servlet has another name | Vaadin gets no request, 404 | ok | fixed |
-| mvc-default, mvc-lazy, mvc-decorated-controller | root mapping | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING, WRAPPER_FILTER (Tomcat) | ok | fixed |
+| mvc-default, mvc-lazy, mvc-decorated-controller | root mapping | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING, WRAPPER_FILTER and STOP (Tomcat) | ok | fixed |
 | mvc-async-off | `vaadin.async-supported=false` | WRAPPER_FILTER (Tomcat) | ok | fixed |
-| mvc-forwarding-controller | replaces the controller bean | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING | ok | fixed |
+| mvc-forwarding-controller | replaces the controller bean | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING, STOP (Tomcat) | ok | fixed |
 | mvc-ui | `vaadin.url-mapping=/ui/*` | ok | ok | |
 | custom-ui | the servlets of flow-issue-28055 | ok | ok | |
 | custom-root, custom-root-lazy | the same with Vaadin at `/*` | ok | ok | [failed before](#fixed-regressions) |
@@ -85,13 +87,13 @@ is the purpose of the PR, so the table does not repeat it.
 `mvcjetty-*` and `customjetty-*` give the same results as `mvc-*` and `custom-*`, except that
 WRAPPER_FILTER also passes on `main`.
 
-In the full run on the PR, PUSH_LONG_POLLING failed once in `boot-ui` with a timeout. The case passed in
-7 more runs on the PR and in 6 on `main`. With `/ui/*`, requests do not go through the code of the PR.
+In the full run at `4500dbf6f5`, PUSH_LONG_POLLING failed once in `boot-ui` with a timeout. The case passed in
+7 more runs and in 6 on `main`, and in the full run at `75c2a7608b`. With `/ui/*`, requests do not go through the code of the PR.
 
 ### Fixed regressions
 
-The PR had two regressions at `c7abf44637`. `0231c6d1fc` fixes both with change A below. The cause was
-the same: each `SpringServlet` created with `rootMapping = true` registered itself as
+The PR had two regressions with the same cause at `c7abf44637`. `0231c6d1fc` fixes both with change A below. The cause:
+each `SpringServlet` created with `rootMapping = true` registered itself as
 the target of Spring MVC, whatever its name and its real mapping are.
 
 - **Unknown REST paths reach Vaadin (`custom-root`).** The app has the Vaadin servlet at `/*`, and a
@@ -103,6 +105,14 @@ the target of Spring MVC, whatever its name and its real mapping are.
 - **A second servlet takes the root (`boot-second-servlet-root-flag`).** The servlet that started
   last replaced the first one, so `/second/*` also got all requests of the root. `rootMapping` should
   be `false` for such a servlet, but the wrong value has no such effect on `main`.
+
+A third regression was in the PR up to `4500dbf6f5`, and `051d8b232f` fixes it:
+
+- **Vaadin answers `OPTIONS` requests.** On `main`, Spring MVC answers them with an `Allow` header. The
+  controller of the PR passed them to the Vaadin servlet. The check OPTIONS covers this.
+
+`75c2a7608b` makes `SpringServlet.destroy` work for a servlet that never started. Neither Tomcat nor Jetty
+calls it for such a servlet, so the check STOP_UNUSED also passes without this change.
 
 ### Compared fixes
 
@@ -149,7 +159,8 @@ They fail with and without the PR, for another reason. `CaseSpec.knownFailures` 
   `HandlerHelper.isUploadRequest` does not expect it, so the CSRF filter blocks the request.
 - **Unknown REST paths reach Vaadin in `custom-root-default-name`.** The app maps the servlet to `/*` itself,
   but names it `springServlet`. Spring MVC finds it by this name and forwards the request.
-- **Long polling needs async**, so it does not work in `mvc-async-off`.
+- **Long polling needs async**, so it does not work in `mvc-async-off`. In Tomcat, Atmosphere
+  also logs an exception for the open request when the app stops (STOP).
 - **An app that forwards by itself** (`*-forwarding-controller`) keeps the WRAPPER_FILTER problem in
   Tomcat.
 

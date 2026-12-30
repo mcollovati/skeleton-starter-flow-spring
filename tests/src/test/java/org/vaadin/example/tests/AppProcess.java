@@ -29,6 +29,11 @@ class AppProcess implements AutoCloseable {
     }
 
     static AppProcess start(CaseSpec spec) throws Exception {
+        return start(spec, "");
+    }
+
+    static AppProcess start(CaseSpec spec, String logSuffix)
+            throws Exception {
         List<String> command = new ArrayList<>();
         command.add(Path.of(System.getProperty("java.home"), "bin", "java")
                 .toString());
@@ -48,7 +53,7 @@ class AppProcess implements AutoCloseable {
             command.add(target.resolve(spec.app().module).toString());
             command.add(spec.app().contextPath);
         }
-        Path log = Path.of("target", "app-logs", spec.id() + ".log");
+        Path log = Path.of("target", "app-logs", spec.id() + logSuffix + ".log");
         Files.createDirectories(log.getParent());
         Process process = new ProcessBuilder(command).redirectErrorStream(true)
                 .redirectOutput(log.toFile()).start();
@@ -82,6 +87,16 @@ class AppProcess implements AutoCloseable {
 
     String log() throws IOException {
         return Files.readString(log);
+    }
+
+    /** Stops the app and returns what it logs while it stops. */
+    String stop() throws Exception {
+        int before = log().length();
+        process.destroy();
+        if (!process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw new AssertionError("the app does not stop");
+        }
+        return log().substring(before);
     }
 
     @Override

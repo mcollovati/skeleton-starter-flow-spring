@@ -29,6 +29,14 @@ public class TomcatLauncher {
         }
         System.out.println(
                 "READY on port " + tomcat.getConnector().getLocalPort());
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                tomcat.stop();
+                System.out.println("STOPPED");
+            } catch (Exception e) {
+                e.printStackTrace(System.out);
+            }
+        }));
         tomcat.getServer().await();
     }
 }

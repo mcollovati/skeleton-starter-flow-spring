@@ -27,12 +27,14 @@ class Checks {
     }
 
     private final CaseSpec spec;
+    private final AppProcess app;
     private final String root;
     private final String vaadin;
     private final Map<Check, String> failures = new EnumMap<>(Check.class);
     private int count;
 
     Checks(CaseSpec spec, AppProcess app) {
+        this.app = app;
         this.spec = spec;
         root = app.baseUrl();
         vaadin = root + spec.prefix();
@@ -46,10 +48,12 @@ class Checks {
     Map<Check, String> run() {
         check(Check.CONCURRENT_START, this::concurrentStart);
         dispatch();
+        methods();
         responses();
         vaadin();
         security();
         springMvc();
+        stop();
         return failures;
     }
 
@@ -97,6 +101,51 @@ class Checks {
         check(Check.ASYNC_SUPPORTED, () -> assertEquals(
                 String.valueOf(spec.asyncExpected()),
                 probe(browser.get("/probe"), "asyncSupported")));
+    }
+
+    private void methods() {
+        Browser browser = new Browser(vaadin);
+        check(Check.OPTIONS, () -> {
+            HttpResponse<String> response = browser
+                    .send(browser.request("/probe").method("OPTIONS",
+                            BodyPublishers.noBody()));
+            assertEquals("200 ",
+                    response.statusCode() + " " + response.body());
+            assertTrue(response.headers().firstValue("Allow").orElse("")
+                    .contains("PUT"), "no Allow header");
+            HttpResponse<String> view = browser.send(browser.request("/")
+                    .method("OPTIONS", BodyPublishers.noBody()));
+            assertEquals("200 ", view.statusCode() + " " + view.body());
+            assertTrue(view.headers().allValues("Set-Cookie").isEmpty(),
+                    "a session was created");
+        }, spec.throughSpringMvc());
+        check(Check.OTHER_METHODS, () -> {
+            String token = Browser.find(
+                    "name=\"_csrf\"[^>]*content=\"([^\"]+)\"",
+                    browser.get("/").body());
+            for (String method : List.of("PUT", "DELETE", "PATCH")) {
+                assertEquals(method, probe(browser.send(browser
+                        .request("/probe").header("X-CSRF-TOKEN", token)
+                        .method(method, BodyPublishers.ofString("x"))),
+                        "method"));
+            }
+        });
+    }
+
+    private void stop() {
+        check(Check.STOP, () -> assertStops(app));
+        check(Check.STOP_UNUSED, () -> {
+            try (AppProcess unused = AppProcess.start(spec, "-unused")) {
+                assertStops(unused);
+            }
+        }, spec.lazy());
+    }
+
+    private static void assertStops(AppProcess app) throws Exception {
+        String log = app.stop();
+        assertFalse(log.contains("Exception"), () -> log.lines()
+                .filter(line -> line.contains("Exception")).findFirst()
+                .orElseThrow());
     }
 
     private void responses() {

@@ -107,8 +107,10 @@ record CaseSpec(String id, App app, String prefix,
             known.add(Check.UPLOAD_MULTIPART);
         }
         if (!asyncExpected()) {
-            // Long polling needs async
+            // Long polling needs async. Atmosphere also logs an exception for the
+            // open request when the app stops.
             known.add(Check.PUSH_LONG_POLLING);
+            known.add(Check.STOP);
         }
         if (get("app.controller").equals("FORWARD")
                 && app.container != Container.JETTY) {
@@ -121,6 +123,12 @@ record CaseSpec(String id, App app, String prefix,
             known.add(Check.API_UNKNOWN);
         }
         return known;
+    }
+
+    /** The Vaadin servlet starts with the first request, not with the app. */
+    boolean lazy() {
+        return get("vaadin.load-on-startup").equals("false")
+                || get("app.load-on-startup").equals("-1");
     }
 
     /** Spring MVC receives the requests of Vaadin and passes them on. */

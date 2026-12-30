@@ -25,6 +25,14 @@ public class JettyLauncher {
         server.start();
         System.out.println("READY on port "
                 + ((ServerConnector) server.getConnectors()[0]).getLocalPort());
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                server.stop();
+                System.out.println("STOPPED");
+            } catch (Exception e) {
+                e.printStackTrace(System.out);
+            }
+        }));
         server.join();
     }
 }
