@@ -1,0 +1,94 @@
+package org.vaadin.example.tests;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** One of the apps, running in its own process with the settings of a case. */
+class AppProcess implements AutoCloseable {
+
+    private static final Pattern READY = Pattern
+            .compile("(?:READY on port|Tomcat started on port) (\\d+)");
+    private static final Path ROOT = Path.of("").toAbsolutePath().getParent();
+
+    private final Process process;
+    private final Path log;
+    private final String baseUrl;
+
+    private AppProcess(Process process, Path log, String contextPath)
+            throws Exception {
+        this.process = process;
+        this.log = log;
+        this.baseUrl = "http://localhost:" + waitForPort() + contextPath;
+    }
+
+    static AppProcess start(CaseSpec spec) throws Exception {
+        List<String> command = new ArrayList<>();
+        command.add(Path.of(System.getProperty("java.home"), "bin", "java")
+                .toString());
+        command.add("-Xmx256m");
+        for (Map.Entry<String, String> entry : spec.properties().entrySet()) {
+            command.add("-D" + entry.getKey() + "=" + entry.getValue());
+        }
+        Path target = ROOT.resolve(spec.app().module).resolve("target");
+        if (spec.app().executable) {
+            command.add("-Dserver.port=0");
+            command.add("-jar");
+            command.add(target.resolve(spec.app().module + ".war").toString());
+        } else {
+            command.add("-cp");
+            command.add(System.getProperty("java.class.path"));
+            command.add(TomcatLauncher.class.getName());
+            command.add(target.resolve(spec.app().module).toString());
+            command.add(spec.app().contextPath);
+        }
+        Path log = Path.of("target", "app-logs", spec.id() + ".log");
+        Files.createDirectories(log.getParent());
+        Process process = new ProcessBuilder(command).redirectErrorStream(true)
+                .redirectOutput(log.toFile()).start();
+        try {
+            return new AppProcess(process, log, spec.app().contextPath);
+        } catch (Throwable e) {
+            process.destroyForcibly();
+            throw e;
+        }
+    }
+
+    private String waitForPort() throws Exception {
+        long end = System.nanoTime() + Duration.ofSeconds(120).toNanos();
+        while (System.nanoTime() < end) {
+            Matcher matcher = READY.matcher(log());
+            if (matcher.find()) {
+                return matcher.group(1);
+            }
+            if (!process.isAlive()) {
+                break;
+            }
+            Thread.sleep(200);
+        }
+        throw new IllegalStateException(
+                "The app did not start, see " + log.toAbsolutePath());
+    }
+
+    String baseUrl() {
+        return baseUrl;
+    }
+
+    String log() throws IOException {
+        return Files.readString(log);
+    }
+
+    @Override
+    public void close() throws Exception {
+        process.destroy();
+        if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+        }
+    }
+}

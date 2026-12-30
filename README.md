@@ -1,99 +1,134 @@
-# Project Base for Vaadin and Spring Boot
+# vaadin/flow#27892: Spring Security and the mapping of the Vaadin servlet
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+Tests [vaadin/flow#27892](https://github.com/vaadin/flow/pull/27892). With the PR, the Vaadin
+Spring Security integration reads the URL mapping from the registration of the Vaadin servlet.
+Before, it read the `vaadin.urlMapping` property, which is wrong when the app registers the
+servlet itself.
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+| Module | App |
+|---|---|
+| `boot` | Spring Boot. The same war runs with `java -jar` (`boot-*` cases) and in a standalone Tomcat (`bootwar-*` cases) |
+| `mvc` | No Spring Boot, `VaadinMVCWebAppInitializer` |
+| `custom` | No Spring Boot, own `WebApplicationInitializer`, like [flow-issue-28055](https://github.com/archiecobbs/vaadin-flow-bugs/tree/flow-issue-28055): own servlet name and mapping, `DispatcherServlet` at `/api/*` with a child context |
+| `common` | The views, users and security configuration of all three apps |
+| `tests` | Starts each app in its own process and checks it over HTTP. No browser needed |
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+The `repro/spring-security-27805-*` and `repro/spring-security-27806-*` branches do not cover this
+PR: there, `vaadin.urlMapping` always matches the servlet.
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
+## Install the PR
 
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
-
-Once configurations are set clicking `Run` will start the application
-
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
-
-Clicking on the green run button will start the application.
-
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
-
-
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
-
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+```
+# in a vaadin/flow clone
+gh pr checkout 27892
+mvn versions:set -DnewVersion=25.5.pr27892-SNAPSHOT -DgenerateBackupPoms=false -DprocessAllModules=true
+mvn install -DskipTests -Dcheckstyle.skip=true -Dspotless.skip=true -Dmaven.javadoc.skip=true \
+  -pl '!flow-plugins/flow-gradle-plugin,!vaadin-quarkus,!vaadin-quarkus/deployment,!vaadin-quarkus/runtime'
+git checkout -- .   # undo the version change
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+## Run the tests
 
-### Live Reload (optional)
+```
+mvn clean verify                                       # all cases, about 3 minutes
+mvn verify -Dcases=boot-own,custom-register-first      # only cases that start with these names
+mvn clean verify -Dflow.version=<version without the PR>
+```
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+`tests/target/results.md` has the result table, `tests/target/app-logs` the log of each app.
+The build fails on the PR, because of the regressions below.
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+## Checks
 
-## Structure
+The same checks for every case, under the real mapping of the servlet: login view, public view
+(page, init and UIDL requests), redirect to the login view, `sw.js`, custom PWA icon and manifest,
+no access outside the mapping, login as `user` and `admin`, private view, admin view (denied for
+`user`), and whether the new warning is logged. `custom` also checks its REST API. See `Check.java`.
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+## Results (2026-12-30)
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+PR head `22e7db5555`, base `2589d654fc` (the commit of `main` that the PR contains). Vaadin
+25.5-SNAPSHOT, Spring Boot 4.2.0, Tomcat 11.0.27. The `boot-*` and `bootwar-*` results are the same.
 
-## Code Formatting
+| Case | Servlet mapping | `vaadin.urlMapping` | Base | PR | |
+|---|---|---|---|---|---|
+| boot-vaadin-root | Vaadin's own, `/*` | not set | 13/13 | 13/13 | |
+| boot-vaadin-ui | Vaadin's own, `/ui/*` | `/ui/*` | 14/14 | 14/14 | |
+| boot-own-unset | `/ui/*` | not set | 2/14 | 14/14 | fixed |
+| boot-own-same | `/ui/*` | `/ui/*` | 14/14 | 14/14 | |
+| boot-own-different | `/ui/*` | `/other/*` | 2/14 | 14/14 | fixed |
+| boot-own-root | `/*` | `/other/*` | 1/13 | 13/13 | fixed |
+| boot-own-lazy | `/ui/*`, starts on the first request | not set | 2/14 | 14/14 | fixed |
+| boot-own-path-rules | `/ui/*`, `RoutePathAccessChecker` | not set | 4/14 | 14/14 | fixed |
+| boot-own-vaadin-folder | `/ui/*` and `/VAADIN/*` | not set | 2/14 | 14/14 | fixed |
+| boot-own-early-filter | `/ui/*`, a filter bean needs the `SecurityFilterChain` | not set | 1/14 | 7/14 | limitation |
+| boot-own-early-filter-same | the same | `/ui/*` | 14/14 | 14/14 | |
+| boot-own-two-mappings | `/ui/*` and `/app2/*` | `/ui/*` | 14/14 | 2/14 | **regression** |
+| boot-own-exact-mapping | `/ui/*` and `/ui` | `/ui/*` | 14/14 | 9/14 | **regression** |
+| boot-second-last | Vaadin's own, and a second servlet `/second/*` | `/ui/*` | 14/14 | 14/14 | |
+| boot-second-first | the same, the second servlet starts first | `/ui/*` | 14/14 | 6/14 | **regression** |
+| mvc-root | Vaadin's own, `/*` | not set | 13/13 | 13/13 | |
+| mvc-ui | Vaadin's own, `/ui/*` | `/ui/*` | 14/14 | 14/14 | |
+| mvc-ui-path-rules | the same, `RoutePathAccessChecker` | `/ui/*` | 14/14 | 14/14 | |
+| mvc-ui-lazy | the same, starts on the first request | `/ui/*` | 14/14 | 14/14 | |
+| mvc-root-extra-mapping | Vaadin's own `/*`, and the app adds `/extra/*` | not set | 13/13 | 5/13 | **regression** |
+| custom-register-first-unset | `/ui/*` | not set | 2/15 | 15/15 | fixed |
+| custom-register-first-different | `/ui/*` | `/other/*` | 2/15 | 15/15 | fixed |
+| custom-register-first-root | `/*` | `/other/*` | 1/14 | 14/14 | fixed |
+| custom-register-first-lazy | `/ui/*`, starts on the first request | not set | 2/15 | 15/15 | fixed |
+| custom-register-first-path-rules | `/ui/*`, `RoutePathAccessChecker` | not set | 4/15 | 15/15 | fixed |
+| custom-register-first-vaadin-folder | `/ui/*` and `/VAADIN/*` | not set | 2/15 | 15/15 | fixed |
+| custom-register-first-two-mappings | `/ui/*` and `/app2/*` | `/ui/*` | 15/15 | 2/15 | **regression** |
+| custom-register-first-second-first | `/ui/*`, and a second servlet `/second/*` that starts first | `/ui/*` | 15/15 | 7/15 | **regression** |
+| custom-refresh-first-same | `/ui/*` | `/ui/*` | 15/15 | 15/15 | |
+| custom-refresh-first-unset | `/ui/*` | not set | 1/15 | 7/15 | limitation |
+| custom-refresh-first-path-rules-unset | `/ui/*`, `RoutePathAccessChecker` | not set | 3/15 | 6/15 | limitation |
 
-The project includes the Spotless code formatter.
+`register-first` and `refresh-first` tell whether the app registers the servlet before or after it
+refreshes the application context. flow-issue-28055 refreshes first.
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+### Regressions
 
-## Useful links
+These apps set `vaadin.urlMapping` to the mapping they use (or keep the default root mapping) and
+work without the PR. In all of them the PR denies too much; no check found a page that is open by
+mistake.
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+- **Two mappings on one servlet.** The PR takes the first mapping in alphabetical order (`/app2/*`)
+  and ignores the property. Everything under `/ui/` is blocked. No warning.
+- **`/ui/*` and `/ui`.** `/ui` sorts first. It is an exact mapping, so no path under `/ui/` matches.
+  No warning.
+- **A second Vaadin servlet that starts first.** The PR uses `/second/*`, so the public views under
+  `/ui/` need a login and UIDL requests are blocked. The warning says to set `vaadin.urlMapping` to
+  `/second/*`. That is wrong advice in the `boot` app, where Vaadin's own servlet takes its mapping
+  from this property.
+- **An extra mapping on Vaadin's root servlet.** `/extra/*` replaces `/*`. The warning again says to
+  change the property.
+
+### Limitations
+
+The PR description explains these: the filter chain is built before the servlet is registered, so
+the login page and the static files keep the property value. A warning is logged, and setting
+`vaadin.urlMapping` to the real mapping helps (`*-same` cases). The tests expect these failures.
+
+- This is also the order of flow-issue-28055. An app like that needs the property when it adds
+  Spring Security.
+- It also happens with Spring Boot and one Vaadin servlet, when a filter bean needs the
+  `SecurityFilterChain` (`boot-own-early-filter`).
+
+### Not tested
+
+- An application context that the `ContextLoaderListener` refreshes. Vaadin does not start in that
+  setup, with or without the PR: its own `@WebListener` runs first and needs the refreshed context.
+- A real browser, development mode, Hilla, servers other than Tomcat.
+
+## Run one app by hand
+
+Users: `user` / `user` (role USER) and `admin` / `admin` (roles USER and ADMIN). The public view
+shows the mapping that the security checks use. The settings of each case are in `UrlMappingIT`.
+
+```
+java '-Dapp.servlet-mapping=/ui/*' -jar boot/target/boot.war          # http://localhost:8080/ui/
+
+mvn package cargo:run -pl custom -am '-Dwar.jvmargs=-Dapp.order=REGISTER_FIRST'   # http://localhost:8080/app/ui/
+mvn package cargo:run -pl mvc -am '-Dwar.jvmargs=-Dvaadin.urlMapping=/ui/*'       # http://localhost:8080/app/ui/
+```
