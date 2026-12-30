@@ -42,6 +42,11 @@ enum Check {
     ERROR_PAGE("a Vaadin page as the error page of the container works"),
     API_UNKNOWN("an unknown path under /api/ gives 404 and does not reach Vaadin"),
     SECOND_SERVLET("the second Vaadin servlet handles /second/*"),
+    // Hilla
+    HILLA_ENDPOINT("a public endpoint works, and rejects a wrong CSRF token"),
+    HILLA_ENDPOINT_LOGIN("an endpoint that needs login gives 401 without login, and knows the user after it"),
+    HILLA_PUSH("a Flux endpoint sends three values with Hilla push"),
+    HILLA_VIEW("the public React view opens, the private one needs login"),
     // The end
     STOP("the app stops without an error"),
     STOP_UNUSED("the app stops without an error when the Vaadin servlet never started");

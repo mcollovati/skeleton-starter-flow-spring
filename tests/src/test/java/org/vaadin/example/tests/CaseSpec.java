@@ -49,6 +49,10 @@ record CaseSpec(String id, App app, String prefix,
         BOOT("boot", "", Container.EMBEDDED),
         /** The same Spring Boot war in a standalone Tomcat. */
         BOOT_WAR("boot", "/app", Container.TOMCAT),
+        /** Spring Boot with Hilla, {@code java -jar}. */
+        HILLA("hilla", "", Container.EMBEDDED),
+        /** The same war in a standalone Tomcat. */
+        HILLA_WAR("hilla", "/app", Container.TOMCAT),
         /** {@code VaadinMVCWebAppInitializer}, no Spring Boot. */
         MVC("mvc", "/app", Container.TOMCAT),
         MVC_JETTY("mvc", "/app", Container.JETTY),
@@ -60,6 +64,10 @@ record CaseSpec(String id, App app, String prefix,
         final String contextPath;
         final Container container;
         final boolean executable;
+
+        boolean isBoot() {
+            return module.equals("boot") || module.equals("hilla");
+        }
 
         App(String module, String contextPath, Container container) {
             this.module = module;
@@ -92,14 +100,15 @@ record CaseSpec(String id, App app, String prefix,
      */
     boolean asyncExpected() {
         return !get("vaadin.async-supported").equals("false")
-                || app.module.equals("boot") && prefix.isEmpty();
+                || app.isBoot() && prefix.isEmpty();
     }
 
     /** Checks that fail with and without the PR, for another reason. */
     Set<Check> knownFailures() {
         Set<Check> known = EnumSet.noneOf(Check.class);
         if (app.module.equals("mvc") && prefix.isEmpty()
-                || get("app.layout").equals("ROOT")) {
+                || get("app.layout").equals("ROOT")
+                || get("app.dispatcher-mapping").equals("/*")) {
             // A servlet at /* reports the path with a leading slash, and
             // HandlerHelper.isUploadRequest does not expect it. So the CSRF
             // filter blocks uploads.
@@ -111,6 +120,11 @@ record CaseSpec(String id, App app, String prefix,
             // open request when the app stops.
             known.add(Check.PUSH_LONG_POLLING);
             known.add(Check.STOP);
+        }
+        if (app.module.equals("hilla") && !prefix.isEmpty()) {
+            // RouteUtil of Hilla compares the path with /ui to the view name, so
+            // it does not know that the React view is public
+            known.add(Check.HILLA_VIEW);
         }
         if (get("app.controller").equals("FORWARD")
                 && app.container != Container.JETTY) {

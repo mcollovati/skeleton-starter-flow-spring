@@ -53,6 +53,7 @@ class Checks {
         vaadin();
         security();
         springMvc();
+        hilla();
         stop();
         return failures;
     }
@@ -130,6 +131,64 @@ class Checks {
                         "method"));
             }
         });
+    }
+
+    private void hilla() {
+        boolean hilla = spec.app().module.equals("hilla");
+        // The endpoints and the push of Hilla are not below the Vaadin mapping
+        check(Check.HILLA_ENDPOINT, () -> {
+            Browser browser = new Browser(root);
+            String token = csrfToken(browser);
+            assertEquals("200 \"Hello Hilla\"", call(browser, token,
+                    "sayHello", "{\"name\":\"Hilla\"}"));
+            String response = call(browser, "wrong", "sayHello",
+                    "{\"name\":\"Hilla\"}");
+            assertTrue(response.matches("(?s)40[13] .*"), response);
+        }, hilla);
+        check(Check.HILLA_ENDPOINT_LOGIN, () -> {
+            Browser browser = new Browser(root);
+            String response = call(browser, csrfToken(browser), "userName",
+                    "{}");
+            assertTrue(response.startsWith("401 "), response);
+            browser.login(spec.prefix() + "/login", "user");
+            assertEquals("200 \"user\"",
+                    call(browser, csrfToken(browser), "userName", "{}"));
+        }, hilla);
+        check(Check.HILLA_PUSH, () -> {
+            String messages = new Browser(root)
+                    .subscribe("HelloService", "ticks", "complete")
+                    .get(10, TimeUnit.SECONDS);
+            for (int i = 1; i <= 3; i++) {
+                assertTrue(messages.contains("Tick " + i), messages);
+            }
+        }, hilla);
+        check(Check.HILLA_VIEW, () -> {
+            Browser browser = new Browser(vaadin);
+            HttpResponse<String> view = browser.get("/hilla");
+            assertEquals(200, view.statusCode());
+            assertTrue(view.body().contains("<div id=\"outlet\">"),
+                    view.body());
+            assertSecurityHeaders("React view", view);
+            assertRedirect("/login", browser.get("/hilla-private"));
+            assertRedirect("/hilla-private", browser.login("user"));
+            assertEquals(200, browser.get("/hilla-private").statusCode());
+        }, hilla);
+    }
+
+    private String csrfToken(Browser browser) throws Exception {
+        return Browser.find("name=\"_csrf\"[^>]*content=\"([^\"]+)\"",
+                browser.get(spec.prefix() + "/").body());
+    }
+
+    private static String call(Browser browser, String token, String method,
+            String parameters) throws Exception {
+        HttpResponse<String> response = browser.send(browser
+                .request("/connect/HelloService/" + method)
+                .setHeader("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header("X-CSRF-TOKEN", token)
+                .POST(BodyPublishers.ofString(parameters)));
+        return response.statusCode() + " " + response.body();
     }
 
     private void stop() {

@@ -31,6 +31,8 @@ class DirectServletIT {
     static Stream<CaseSpec> cases() {
         return Stream.of(bootCases(App.BOOT, "boot-"),
                 bootCases(App.BOOT_WAR, "bootwar-"),
+                hillaCases(App.HILLA, "hilla-"),
+                hillaCases(App.HILLA_WAR, "hillawar-"),
                 mvcCases(App.MVC, "mvc-"),
                 mvcCases(App.MVC_JETTY, "mvcjetty-"),
                 customCases(App.CUSTOM, "custom-"),
@@ -76,6 +78,18 @@ class DirectServletIT {
                         "app.servlet-name=myServlet",
                         "app.second-servlet-root-flag=false",
                         "app.second-load-on-startup=0"));
+    }
+
+    private static Stream<CaseSpec> hillaCases(App app, String id) {
+        return Stream.of(CaseSpec.of(id + "default", app, ""),
+                CaseSpec.of(id + "lazy", app, "",
+                        "vaadin.load-on-startup=false"),
+                CaseSpec.of(id + "async-off", app, "",
+                        "vaadin.async-supported=false"),
+                CaseSpec.of(id + "ui", app, "/ui",
+                        "vaadin.url-mapping=/ui/*"),
+                CaseSpec.of(id + "dispatcher-star", app, "",
+                        "app.dispatcher-mapping=/*"));
     }
 
     private static Stream<CaseSpec> mvcCases(App app, String id) {

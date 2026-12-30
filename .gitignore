@@ -22,3 +22,11 @@ webpack.generated.js
 
 # Built by flow-maven-plugin
 **/src/main/bundles/
+
+# Generated for the React views of the hilla module
+/hilla/package.json
+/hilla/package-lock.json
+/hilla/tsconfig.json
+/hilla/types.d.ts
+/hilla/vite.config.ts
+/hilla/src/main/frontend/index.html

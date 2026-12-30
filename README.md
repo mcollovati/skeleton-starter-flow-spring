@@ -7,9 +7,10 @@ Before the PR it forwards them. With the PR it calls the servlet directly.
 | Module | App |
 |---|---|
 | `boot` | Spring Boot. The same war runs with `java -jar` (`boot-*` cases) and in a standalone Tomcat (`bootwar-*`) |
+| `hilla` | Spring Boot with Hilla: two React views and a `@BrowserCallable` service. Runs with `java -jar` (`hilla-*`) and in Tomcat (`hillawar-*`) |
 | `mvc` | No Spring Boot, `VaadinMVCWebAppInitializer`. Runs in Tomcat (`mvc-*`) and Jetty (`mvcjetty-*`) |
 | `custom` | No Spring Boot, own `WebApplicationInitializer`, like [flow-issue-28055](https://github.com/archiecobbs/vaadin-flow-bugs/tree/flow-issue-28055). Runs in Tomcat (`custom-*`) and Jetty (`customjetty-*`) |
-| `common` | The views, security configuration, REST endpoints and probes of all three apps |
+| `common` | The views, security configuration, REST endpoints and probes of all apps |
 | `tests` | Starts each app in its own process and checks it over HTTP. No browser needed |
 
 ## Install the PR
@@ -46,13 +47,14 @@ About 30 for each case, see `Check.java`:
 - Spring Security: redirect to the login view, login, roles
 - Spring MVC next to Vaadin: REST endpoint, async endpoint, forward to a Vaadin page, resource
   handler, `vaadin.exclude-urls`, error page, unknown REST path
+- Hilla: endpoints with and without login, CSRF token, push of a `Flux`, React views
 - stopping the app, also when the Vaadin servlet never started
 
 ## Results (2026-12-30)
 
 PR head `75c2a7608b`, compared with the `main` that it contains, `53e70071d7`: no regression. Vaadin
 25.5-SNAPSHOT, Spring Boot 4.2.0, Tomcat 11, Jetty 12.1. "ok" means that all checks pass, apart from the
-[known failures](#known-failures). `boot-*` and `bootwar-*` give the same results.
+[known failures](#known-failures). `boot-*` and `bootwar-*` give the same results, and so do `hilla-*` and `hillawar-*`.
 
 Without the PR, `DIRECT_CALL` fails in every root mapping case that goes through Spring MVC. That
 is the purpose of the PR, so the table does not repeat it.
@@ -74,6 +76,10 @@ is the purpose of the PR, so the table does not repeat it.
 | boot-second-first | second servlet starts before the root one | WRAPPER_FILTER | ok | fixed |
 | boot-second-first-root-flag | the same, created with `rootMapping = true` | WRAPPER_FILTER | ok | fixed |
 | boot-second-first-renamed | the same, and the root servlet has another name | Vaadin gets no request, 404 | ok | fixed |
+| hilla-default, hilla-lazy | root mapping with Hilla | WRAPPER_FILTER | ok | fixed |
+| hilla-async-off | `vaadin.async-supported=false` | no async, WRAPPER_FILTER | ok, async works | documented change |
+| hilla-ui | `vaadin.url-mapping=/ui/*` | ok, HILLA_VIEW is known | ok, HILLA_VIEW is known | |
+| hilla-dispatcher-star | `DispatcherServlet` at `/*` instead of `/` | WRAPPER_FILTER | ok | fixed |
 | mvc-default, mvc-lazy, mvc-decorated-controller | root mapping | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING, WRAPPER_FILTER and STOP (Tomcat) | ok | fixed |
 | mvc-async-off | `vaadin.async-supported=false` | WRAPPER_FILTER (Tomcat) | ok | fixed |
 | mvc-forwarding-controller | replaces the controller bean | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING, STOP (Tomcat) | ok | fixed |
@@ -155,12 +161,14 @@ requests of the root are still forwarded, and a root servlet with another name g
 They fail with and without the PR, for another reason. `CaseSpec.knownFailures` lists them.
 
 - **Uploads without Spring Boot get 403** (vaadin/flow#28219) when the servlet that takes the request is mapped to
-  `/*` (`mvc` with the root mapping, `custom-root`). The path has a leading slash, and
+  `/*` (`mvc` with the root mapping, `custom-root`, `hilla-dispatcher-star`). vaadin/flow#28220 fixes it. The path has a leading slash, and
   `HandlerHelper.isUploadRequest` does not expect it, so the CSRF filter blocks the request.
 - **Unknown REST paths reach Vaadin in `custom-root-default-name`.** The app maps the servlet to `/*` itself,
   but names it `springServlet`. Spring MVC finds it by this name and forwards the request.
 - **Long polling needs async**, so it does not work in `mvc-async-off`. In Tomcat, Atmosphere
   also logs an exception for the open request when the app stops (STOP).
+- **Public React views need login with `/ui/*`** (`hilla-ui`, `hillawar-ui`, check HILLA_VIEW). `RouteUtil`
+  of Hilla compares the path with `/ui` to the view name, so it does not find the view.
 - **An app that forwards by itself** (`*-forwarding-controller`) keeps the WRAPPER_FILTER problem in
   Tomcat.
 
@@ -175,8 +183,8 @@ They fail with and without the PR, for another reason. `CaseSpec.knownFailures` 
 
 ### Not tested
 
-A real browser, development mode, Hilla, native images, servers other than Tomcat and Jetty, and
-Spring Boot in Jetty.
+Development mode, native images, servers other than Tomcat and Jetty, and Spring Boot in Jetty. Only the
+React views of the `hilla` module were also opened in a real browser (Chrome), by hand.
 
 ## Run one app by hand
 
@@ -185,6 +193,9 @@ servlet. The settings of each case are in `DirectServletIT`.
 
 ```
 java -jar boot/target/boot.war          # http://localhost:8080/ and http://localhost:8080/probe
+
+# Hilla: http://localhost:8080/hilla and http://localhost:8080/hilla-private
+java -jar hilla/target/hilla.war
 
 # http://localhost:8080/app/ and http://localhost:8080/app/api/probe/unknown
 mvn package cargo:run -pl custom -am '-Dwar.jvmargs=-Dapp.layout=ROOT'

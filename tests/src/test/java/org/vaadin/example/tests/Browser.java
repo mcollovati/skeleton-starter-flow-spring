@@ -61,10 +61,55 @@ class Browser {
     /** Submits the login form. */
     HttpResponse<String> login(String user)
             throws IOException, InterruptedException {
-        return send(request("/login")
+        return login("/login", user);
+    }
+
+    HttpResponse<String> login(String path, String user)
+            throws IOException, InterruptedException {
+        return send(request(path)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(BodyPublishers.ofString(
                         "username=" + user + "&password=" + user)));
+    }
+
+    /**
+     * Calls a Flux method with the push connection of Hilla and returns all
+     * text until {@code end}.
+     */
+    CompletableFuture<String> subscribe(String endpoint, String method,
+            String end) throws Exception {
+        CompletableFuture<String> result = new CompletableFuture<>();
+        StringBuilder received = new StringBuilder();
+        CompletableFuture<Void> handshake = new CompletableFuture<>();
+        WebSocket socket = client.newWebSocketBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .buildAsync(URI.create(baseUrl.replaceFirst("http", "ws")
+                        + "/HILLA/push?X-Atmosphere-Framework=4.0.1-javascript"
+                        + "&X-Atmosphere-Transport=websocket"
+                        + "&X-Atmosphere-TrackMessageSize=true"
+                        + "&Content-Type=application/json;%20charset=UTF-8"
+                        + "&X-atmo-protocol=true&X-Atmosphere-tracking-id=0"),
+                        new WebSocket.Listener() {
+                            @Override
+                            public CompletionStage<?> onText(
+                                    WebSocket webSocket, CharSequence data,
+                                    boolean last) {
+                                received.append(data);
+                                handshake.complete(null);
+                                if (received.indexOf(end) >= 0) {
+                                    result.complete(received.toString());
+                                }
+                                webSocket.request(1);
+                                return null;
+                            }
+                        })
+                .get(10, TimeUnit.SECONDS);
+        handshake.get(10, TimeUnit.SECONDS);
+        socket.sendText("""
+                {"@type":"subscribe","id":"0","endpointName":"%s",\
+                "methodName":"%s","params":[]}""".formatted(endpoint, method),
+                true);
+        return result;
     }
 
     /**

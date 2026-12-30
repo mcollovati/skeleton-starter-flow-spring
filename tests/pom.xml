@@ -58,6 +58,14 @@
         </dependency>
         <dependency>
             <groupId>com.example</groupId>
+            <artifactId>spring-direct-servlet-27898-hilla</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>test</scope>
+            <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.example</groupId>
             <artifactId>spring-direct-servlet-27898-mvc</artifactId>
             <version>${project.version}</version>
             <type>pom</type>
