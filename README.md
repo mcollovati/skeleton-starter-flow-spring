@@ -17,7 +17,6 @@ Before the PR it forwards them. With the PR it calls the servlet directly.
 ```
 # in a vaadin/flow clone
 gh pr checkout 27898
-git merge origin/main        # the PR branch does not have SpringSecurityConfiguration yet
 mvn versions:set -DnewVersion=25.5.pr27898-SNAPSHOT -DgenerateBackupPoms=false -DprocessAllModules=true
 mvn install -DskipTests -Dcheckstyle.skip=true -Dspotless.skip=true -Dmaven.javadoc.skip=true \
   -pl '!flow-plugins/flow-gradle-plugin,!vaadin-quarkus,!vaadin-quarkus/deployment,!vaadin-quarkus/runtime'
@@ -49,7 +48,7 @@ About 30 for each case, see `Check.java`:
 
 ## Results (2026-12-30)
 
-PR head `23bd600798` merged with `main` `2589d654fc`, compared with that `main`. Vaadin
+PR head `c7abf44637`, compared with the `main` that it contains, `53e70071d7`. Vaadin
 25.5-SNAPSHOT, Spring Boot 4.2.0, Tomcat 11, Jetty 12.1. "ok" means that all checks pass, apart from the
 [known failures](#known-failures). `boot-*` and `bootwar-*` give the same results.
 
@@ -102,7 +101,9 @@ the target of Spring MVC, whatever its name and its real mapping are.
 
 ### Possible fixes
 
-Two changes on top of the PR, each run with all 54 cases. Known failures are left out.
+Two changes on top of the PR, each run with all 54 cases. Known failures are left out. A was run on
+`c7abf44637`, B only on the PR before that merge of `main` (`23bd600798` merged with `2589d654fc`), where the
+results of `main`, the PR and A were the same.
 
 | Case (`boot-*` and `bootwar-*`) | main | PR | A: mapping check | B: attribute of `VaadinServlet` |
 |---|---|---|---|---|
