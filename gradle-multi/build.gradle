@@ -1,0 +1,11 @@
+subprojects {
+    repositories {
+        // -PlocalFlowServer uses a flow-server installed in the local
+        // repository, for example the one of a pull request
+        if (providers.gradleProperty('localFlowServer').present) {
+            mavenLocal { content { includeModule('com.vaadin', 'flow-server') } }
+        }
+        mavenCentral()
+        maven { url = 'https://maven.vaadin.com/vaadin-prereleases' }
+    }
+}

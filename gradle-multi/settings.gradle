@@ -1,0 +1,12 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.vaadin.com/vaadin-prereleases' }
+        gradlePluginPortal()
+    }
+    plugins {
+        id 'com.vaadin' version "${vaadinVersion}"
+        id 'org.springframework.boot' version '4.2.0'
+    }
+}
+rootProject.name = 'token-file-gradle'
+include 'ui', 'app'

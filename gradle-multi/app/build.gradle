@@ -1,0 +1,12 @@
+// The Spring Boot starter module. It has no token file of its own.
+plugins {
+    id 'java'
+    id 'org.springframework.boot'
+}
+sourceSets.main.java.srcDir '../../app/src/main/java'
+sourceSets.main.resources.srcDir '../../app/src/main/resources'
+dependencies {
+    implementation project(':ui')
+    implementation 'com.vaadin:vaadin-spring-boot-starter'
+    runtimeOnly 'com.vaadin:vaadin-dev'
+}

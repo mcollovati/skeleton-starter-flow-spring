@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.example.tokenfile</groupId>
+        <artifactId>token-file-root</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+    <!-- The Spring Boot starter module. It has no token file of its own. -->
+    <artifactId>token-file-app</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.example.tokenfile</groupId>
+            <artifactId>token-file-ui</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-dev</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- Keeps the plain jar next to the executable one -->
+                    <classifier>exec</classifier>
+                    <!-- Dev mode from the executable jar needs it -->
+                    <excludeDevtools>false</excludeDevtools>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>bad-addon</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.example.tokenfile</groupId>
+                    <artifactId>bad-addon</artifactId>
+                    <version>1.0-SNAPSHOT</version>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+</project>

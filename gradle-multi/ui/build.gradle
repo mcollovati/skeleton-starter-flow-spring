@@ -1,0 +1,13 @@
+// Holds the views, src/main/frontend and the Vaadin plugin
+plugins {
+    id 'java-library'
+    id 'com.vaadin'
+}
+vaadin {
+    alwaysExecutePrepareFrontend = true
+}
+sourceSets.main.java.srcDir '../../ui/src/main/java'
+dependencies {
+    api platform("com.vaadin:vaadin-bom:${vaadinVersion}")
+    api 'com.vaadin:vaadin-core'
+}
