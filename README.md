@@ -1,99 +1,172 @@
-# Project Base for Vaadin and Spring Boot
+# vaadin/flow#27898: Spring MVC calls the Vaadin servlet directly
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+Tests [vaadin/flow#27898](https://github.com/vaadin/flow/pull/27898). With the root mapping, Spring
+MVC gets every request and passes the ones that no other handler takes to the Vaadin servlet.
+Before the PR it forwards them. With the PR it calls the servlet directly.
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+| Module | App |
+|---|---|
+| `boot` | Spring Boot. The same war runs with `java -jar` (`boot-*` cases) and in a standalone Tomcat (`bootwar-*`) |
+| `mvc` | No Spring Boot, `VaadinMVCWebAppInitializer`. Runs in Tomcat (`mvc-*`) and Jetty (`mvcjetty-*`) |
+| `custom` | No Spring Boot, own `WebApplicationInitializer`, like [flow-issue-28055](https://github.com/archiecobbs/vaadin-flow-bugs/tree/flow-issue-28055). Runs in Tomcat (`custom-*`) and Jetty (`customjetty-*`) |
+| `common` | The views, security configuration, REST endpoints and probes of all three apps |
+| `tests` | Starts each app in its own process and checks it over HTTP. No browser needed |
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+## Install the PR
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
-
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
-
-Once configurations are set clicking `Run` will start the application
-
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
-
-Clicking on the green run button will start the application.
-
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
-
-
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
-
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+```
+# in a vaadin/flow clone
+gh pr checkout 27898
+git merge origin/main        # the PR branch does not have SpringSecurityConfiguration yet
+mvn versions:set -DnewVersion=25.5.pr27898-SNAPSHOT -DgenerateBackupPoms=false -DprocessAllModules=true
+mvn install -DskipTests -Dcheckstyle.skip=true -Dspotless.skip=true -Dmaven.javadoc.skip=true \
+  -pl '!flow-plugins/flow-gradle-plugin,!vaadin-quarkus,!vaadin-quarkus/deployment,!vaadin-quarkus/runtime'
+git checkout -- .            # undo the version change
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+## Run the tests
 
-### Live Reload (optional)
+```
+mvn clean verify                                    # all cases, about 4 minutes
+mvn verify -Dcases=boot-default,custom-root         # only cases that start with these names
+mvn clean verify -Dflow.version=<version without the PR>
+```
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+`tests/target/results.md` has the result table, `tests/target/app-logs` the log of each app.
+The build fails on the PR, because of the two regressions below.
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+## Checks
 
-## Structure
+About 30 for each case, see `Check.java`:
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+- how the request reaches Vaadin: 20 parallel first requests, dispatcher type, paths, async support
+- responses of the servlet: security headers, `sendError`, redirect, exception, HEAD, flush, 204,
+  and a filter that writes the response after the servlet (`ShallowEtagHeaderFilter`)
+- Vaadin: view, static files, 5 MB download, uploads, push with long polling and with a WebSocket
+- Spring Security: redirect to the login view, login, roles
+- Spring MVC next to Vaadin: REST endpoint, async endpoint, forward to a Vaadin page, resource
+  handler, `vaadin.exclude-urls`, error page, unknown REST path
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+## Results (2026-12-30)
 
-## Code Formatting
+PR head `23bd600798` merged with `main` `2589d654fc`, compared with that `main`. Vaadin
+25.5-SNAPSHOT, Spring Boot 4.2.0, Tomcat 11, Jetty 12.1. "ok" means that all checks pass, apart from the
+[known failures](#known-failures). `boot-*` and `bootwar-*` give the same results.
 
-The project includes the Spotless code formatter.
+Without the PR, `DIRECT_CALL` fails in every root mapping case that goes through Spring MVC. That
+is the purpose of the PR, so the table does not repeat it.
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+| Case | App | main | PR | |
+|---|---|---|---|---|
+| boot-default | root mapping | WRAPPER_FILTER | ok | fixed |
+| boot-lazy | `vaadin.load-on-startup=false` | WRAPPER_FILTER | ok | fixed |
+| boot-async-off | `vaadin.async-supported=false` | no async, WRAPPER_FILTER | ok, async works | documented change |
+| boot-virtual-threads | virtual threads | WRAPPER_FILTER | ok | fixed |
+| boot-ui | `vaadin.url-mapping=/ui/*` | ok | ok | |
+| boot-own-servlet | own servlet, as in the documentation | WRAPPER_FILTER | ok | fixed |
+| boot-own-servlet-lazy | the same, starts on the first request | WRAPPER_FILTER | ok | fixed |
+| boot-own-servlet-renamed | own servlet with another name | Vaadin gets no request, 404 | ok | fixed |
+| boot-decorated-controller | wraps the `vaadinForwardingController` bean | WRAPPER_FILTER | ok | fixed |
+| boot-forwarding-controller | replaces that bean with a `ServletForwardingController` | ok | ok | |
+| boot-second-servlet | second Vaadin servlet at `/second/*` | WRAPPER_FILTER | ok | fixed |
+| boot-second-servlet-root-flag | the same, created with `rootMapping = true` | WRAPPER_FILTER | RIGHT_SERVLET, PUSH_WEBSOCKET | **regression** |
+| boot-second-first | second servlet starts before the root one | WRAPPER_FILTER | ok | fixed |
+| boot-second-first-root-flag | the same, created with `rootMapping = true` | WRAPPER_FILTER | ok | fixed |
+| boot-second-first-renamed | the same, and the root servlet has another name | Vaadin gets no request, 404 | ok | fixed |
+| mvc-default, mvc-lazy, mvc-decorated-controller | root mapping | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING, WRAPPER_FILTER (Tomcat) | ok | fixed |
+| mvc-async-off | `vaadin.async-supported=false` | WRAPPER_FILTER (Tomcat) | ok | fixed |
+| mvc-forwarding-controller | replaces the controller bean | ASYNC_SUPPORTED, CONTROLLER_ASYNC, PUSH_LONG_POLLING | ok | fixed |
+| mvc-ui | `vaadin.url-mapping=/ui/*` | ok | ok | |
+| custom-ui | the servlets of flow-issue-28055 | ok | ok | |
+| custom-root, custom-root-lazy | the same with Vaadin at `/*` | ok | API_UNKNOWN | **regression** |
+| custom-dispatcher-root, custom-dispatcher-root-lazy | root mapping of Vaadin written by hand | WRAPPER_FILTER (Tomcat) | ok | fixed |
+| custom-dispatcher-root-renamed | the same with another servlet name | Vaadin gets no request, 404 | ok | fixed |
 
-## Useful links
+`mvcjetty-*` and `customjetty-*` give the same results as `mvc-*` and `custom-*`, except that
+WRAPPER_FILTER also passes on `main`.
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+### Regressions
+
+Both have the same cause. Each `SpringServlet` created with `rootMapping = true` registers itself as
+the target of Spring MVC, whatever its name and its real mapping are.
+
+- **Unknown REST paths reach Vaadin (`custom-root`).** The app has the Vaadin servlet at `/*`, and a
+  `DispatcherServlet` at `/api/*` for its REST API. flow-issue-28055 passes
+  `mapping.equals("/*")` as `rootMapping`, so it is `true` here. On `main` there is no servlet
+  named `springServlet`, so an unknown path under `/api/` gives 404. With the PR,
+  `GET /api/nope` gives 200 with the HTML page of the app, and Vaadin handles `/api/probe/unknown` as
+  `/probe/unknown`. A REST client no longer sees that the path is wrong.
+- **A second servlet takes the root (`boot-second-servlet-root-flag`).** The servlet that starts
+  last replaces the first one, so `/second/*` also gets all requests of the root. `rootMapping` should
+  be `false` for such a servlet, but the wrong value has no such effect on `main`.
+
+### Possible fixes
+
+Two changes on top of the PR, each run with all 54 cases. Known failures are left out.
+
+| Case (`boot-*` and `bootwar-*`) | main | PR | A: mapping check | B: attribute of `VaadinServlet` |
+|---|---|---|---|---|
+| `custom-root*`, `customjetty-root*` | ok | **API_UNKNOWN** | ok | ok |
+| second-servlet-root-flag | forwarded | **wrong servlet** | ok | ok |
+| second-first, second-first-root-flag | forwarded | ok | ok | forwarded |
+| second-first-renamed | 404 | ok | ok | 404 |
+| all other cases | see above | ok | ok | ok |
+
+"forwarded" means that the app works as on `main`: DIRECT_CALL fails, and a filter that buffers the
+response loses the body in Tomcat (WRAPPER_FILTER).
+
+**A: mapping check.** Keep the PR as it is, but let a servlet register itself only when it is
+mapped where Vaadin puts the root servlet. All cases pass. Two new unit tests in
+`SpringServletTest` then need a servlet registration in their mock servlet context.
+
+```java
+// SpringServlet.init
+if (rootMapping && getServletContext()
+        .getServletRegistration(getServletName()).getMappings()
+        .contains(VaadinServletConfiguration.VAADIN_SERVLET_MAPPING)) {
+    SpringServletController.register(this);
+}
+```
+
+**B: attribute of `VaadinServlet`.** Since vaadin/flow#27805, `VaadinServlet.init` stores the servlet
+in the servlet context. Remove the attribute of the PR, and let `SpringServletController` read that
+one, with the same mapping check. Less code, and nothing is worse than on `main`. But the attribute
+keeps the servlet that starts first. When another Vaadin servlet starts before the root one, the
+requests of the root are still forwarded, and a root servlet with another name gets no requests.
+
+### Known failures
+
+They fail with and without the PR, for another reason. `CaseSpec.knownFailures` lists them.
+
+- **Uploads without Spring Boot get 403** when the servlet that takes the request is mapped to
+  `/*` (`mvc` with the root mapping, `custom-root`). The path has a leading slash, and
+  `HandlerHelper.isUploadRequest` does not expect it, so the CSRF filter blocks the request.
+- **Long polling needs async**, so it does not work in `mvc-async-off`.
+- **An app that forwards by itself** (`*-forwarding-controller`) keeps the WRAPPER_FILTER problem in
+  Tomcat.
+
+### Notes
+
+- A forward by servlet name does not run filters that are mapped to a URL pattern a second time.
+  Only filters mapped to the servlet name `springServlet` run for the forward.
+- `custom-dispatcher-root-renamed` with a servlet that starts on the first request does not work in
+  Tomcat, with or without the PR: nothing starts the servlet. There is no case for it.
+- `VaadinMVCWebAppInitializer` has no multipart configuration, so multipart uploads are not checked
+  in `mvc`.
+
+### Not tested
+
+A real browser, development mode, Hilla, native images, servers other than Tomcat and Jetty, and
+Spring Boot in Jetty.
+
+## Run one app by hand
+
+Users: `user` / `user` and `admin` / `admin`. `/probe` shows how the request looks in the Vaadin
+servlet. The settings of each case are in `DirectServletIT`.
+
+```
+java -jar boot/target/boot.war          # http://localhost:8080/ and http://localhost:8080/probe
+
+# http://localhost:8080/app/ and http://localhost:8080/app/api/probe/unknown
+mvn package cargo:run -pl custom -am '-Dwar.jvmargs=-Dapp.layout=ROOT'
+```
