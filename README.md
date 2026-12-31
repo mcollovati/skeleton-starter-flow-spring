@@ -1,99 +1,104 @@
-# Project Base for Vaadin and Spring Boot
+# Reproducer: DetachEvent.getUI() throws when a component was removed during the same detach
 
-This project can be used as a starting point to create your own Vaadin application with Spring Boot.
-It contains all the necessary configuration and some placeholder files to get you started.
+Issue: [vaadin/flow#20685](https://github.com/vaadin/flow/issues/20685).
+Fix: [vaadin/flow#28136](https://github.com/vaadin/flow/pull/28136).
 
-The best way to create your own project based on this starter is [start.vaadin.com](https://start.vaadin.com/) - you can get only the necessary parts and choose the package naming you want to use.
+A detach listener removes a component that is part of the same detach, for
+example a view that closes its dialog when the page is refreshed. The detach
+listeners of the removed component run later, and `event.getUI()` and
+`event.getSession()` throw there.
 
-## Running the Application
-There are two ways to run the application :  using `mvn spring-boot:run` or by running the `Application` class directly from your IDE.
+`Dialog.close()` removes the dialog immediately up to Vaadin 24.10. Since 25.0
+it waits for the browser first. So the code of the issue fails on 24.10 but not
+on 25.4, while `removeFromParent()` fails on both tested versions.
 
-You can use any IDE of your preference,but we suggest Eclipse or Intellij IDEA.
-Below are the configuration details to start the project using a `spring-boot:run` command. Both Eclipse and Intellij IDEA are covered.
+## The app
 
-#### Eclipse
-- Right click on a project folder and select `Run As` --> `Maven build..` . After that a configuration window is opened.
-- In the window set the value of the **Goals** field to `spring-boot:run` 
-- You can optionally select `Skip tests` checkbox
-- All the other settings can be left to default
+- `CaseView` (`/case/<case>/<run>`) has one case per value of `DetachCase`.
+  "open" prepares the case. "remove", "navigate", "invalidate" (the session) or
+  a refresh detaches the components.
+- `PreservedView` (`/preserved/<run>`) has an open dialog and
+  `@PreserveOnRefresh`.
+- `/results?run=<run>` shows what the detach listeners got. `<run>` is any
+  text that you choose.
 
-Once configurations are set clicking `Run` will start the application
+The same sources run on Vaadin 25.4.1 (`pom.xml`) and 24.10.16 (`pom-24.xml`).
 
-#### Intellij IDEA
-- On the right side of the window, select Maven --> Plugins--> `spring-boot` --> `spring-boot:run` goal
-- Optionally, you can disable tests by clicking on a `Skip Tests mode` blue button.
+## Manual steps
 
-Clicking on the green run button will start the application.
+1. `mvn -f pom-24.xml spring-boot:run`
+2. Open http://localhost:8080/case/ISSUE_DIALOG_CLOSE/a and click "open".
+3. Refresh the page.
+4. Open http://localhost:8080/results?run=a
 
-After the application has started, you can view your it at http://localhost:8080/ in your browser.
+Expected: `dialog hook: ok`. Actual on 24.10.16:
+`error handler: NoSuchElementException`.
 
+With `mvn spring-boot:run` (25.4.1), use the case `DIALOG_REMOVE`. Expected:
+`getUI=ok getSession=ok` for `inner` and `dialog`. Actual: `exception`.
 
-If you want to run the application locally in the production mode, use `package` and `java -jar target/spring-skeleton-1.0-SNAPSHOT.jar` commands instead.
-### Running Integration Tests
+## Automated tests
 
-Integration tests are implemented using [Vaadin TestBench](https://vaadin.com/testbench). The tests take a few minutes to run and are therefore included in a separate Maven profile. We recommend running tests with a production build to minimize the chance of development time toolchains affecting test stability. To run the tests using Google Chrome, execute
-
-`mvn verify -Pit`
-
-and make sure you have a valid TestBench license installed.
-
-Profile `it` adds the following parameters to run integration tests:
-```sh
--Dwebdriver.chrome.driver=path_to_driver
--Dcom.vaadin.testbench.Parameters.runLocally=chrome
+```
+mvn clean verify -Pit
+mvn -f pom-24.xml clean verify -Pit
 ```
 
-If you would like to run a separate test make sure you have added these parameters to VM Options of JUnit run configuration
+`DetachEventUiIT` uses Chromium with Playwright for Java, which downloads its
+own browser on the first run. For another port, set the `PORT` environment
+variable and `-Dit.base.url=http://localhost:<port>/`.
 
-### Live Reload (optional)
+Results on 2026-12-31, production build. Only `flow-server` is replaced in the
+columns with the fix.
 
-With live reload, you can see the results of your code changes immediately. 
-When you edit your Java code and recompile it, the application changes will be automatically reloaded and the browser is refreshed.
-This is done by leveraging [Spring Boot Developer Tools](https://docs.spring.io/spring-boot/docs/2.1.5.RELEASE/reference/html/using-boot-devtools.html). 
-To be able to see the changes in the browser tab, the page still needs to be reloaded. 
-That can also  be automated via a LiveReload browser extension. 
-One such extension for Google Chrome is [LiveReload](https://chrome.google.com/webstore/detail/livereload/jnihajbhpnppcggbcgedagnkighmdlei). 
-In Firefox, [LiveReload - Web extension](https://addons.mozilla.org/en-US/firefox/addon/livereload-web-extension/) can be used.
-You can find such similar extensions for other major browsers too.
-These extensions add an icon to your browser next to the address bar.
-To enable the extension, you should click that icon after you opened your application. 
+| Test | 25.4.1 | 25.4.1 + fix | 24.10.16 | 24.10.16 + fix |
+|---|---|---|---|---|
+| `issue_dialogClose_refresh` | pass | pass | **fails** | pass |
+| `issue_dialogClose_navigate` | pass | pass | pass | pass |
+| `dialogRemoved_refresh` | **fails** | pass | **fails** | pass |
+| `dialogRemoved_navigate` | pass | pass | pass | pass |
+| `dialogRemoved_sessionInvalidated` | **fails** | pass | **fails** | pass |
+| `modalDialogRemoved_refresh` | **fails** | pass | **fails** | pass |
+| `notification_refresh` | pass | pass | pass | pass |
+| `siblingRemoved_pageStaysOpen` | **fails** | pass | **fails** | pass |
+| `componentRemovesItself_pageStaysOpen` | **fails** | pass | **fails** | pass |
+| `control_*` (5 tests) | pass | pass | pass | pass |
+| `storedEvents_readAfterDetach` | fails | pass | fails | pass |
 
-You can find more information at [Live Reload in Spring Boot Applications](https://vaadin.com/docs/flow/workflow/tutorial-spring-boot-live-reload.html) document.
+- The `control_*` tests check what must not change: a normal detach, a detach
+  listener of the UI, a dialog closed by the user, a component moved to
+  another parent during the detach, and `@PreserveOnRefresh`.
+- `storedEvents_readAfterDetach` shows a change of behavior and not a bug.
+  When the application keeps the `DetachEvent` and reads it after the detach,
+  it gets the old UI with the fix and an exception without it. `AttachEvent`
+  throws in both.
+- The 25.4.1 results are the same with `return super.getUI();` instead of
+  `return getSource().getUIOrThrow();` in the last line of the fix. 24.10 was
+  tested only with `super.getUI()`, because `getUIOrThrow()` is new in 25.4.
 
-## Structure
+## Test the fix
 
-Vaadin web applications are full-stack and include both client-side and server-side code in the same project.
+1. In a clone of vaadin/flow (for 24.10.16, use the tag `24.10.20`):
 
-| Directory                                  | Description |
-|:-------------------------------------------| :--- |
-| `src/main/frontend/`                       | Client-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.html`       | HTML template |
-| &nbsp;&nbsp;&nbsp;&nbsp;`index.ts`         | Frontend entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`main-layout.ts`   | Main layout Web Component (optional) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`views/`           | UI views Web Components (TypeScript / HTML) |
-| &nbsp;&nbsp;&nbsp;&nbsp;`styles/`          | Styles directory (CSS) |
-| `src/main/java/<groupId>/`                 | Server-side source directory |
-| &nbsp;&nbsp;&nbsp;&nbsp;`Application.java` | Server entrypoint |
-| &nbsp;&nbsp;&nbsp;&nbsp;`AppShell.java`    | application-shell configuration |
+   ```
+   git switch --detach 25.4.1
+   curl -L https://github.com/vaadin/flow/pull/28136.diff | git apply --include='flow-server/src/main/*'
+   ```
 
-## Code Formatting
+   For 24.10, also replace `return getSource().getUIOrThrow();` with
+   `return super.getUI();` in `DetachEvent`.
 
-The project includes the Spotless code formatter.
+2. In `flow-server/pom.xml`, set the parent version to `25.4.1`, add an empty
+   `<relativePath/>` to the parent, add
+   `<version>25.4.1-pr-28136</version>` below the parent, and replace
+   `${project.version}` with `25.4.1`. Then:
 
-To use it in IntelliJ, install the [https://plugins.jetbrains.com/plugin/22455-spotless-applier](IntelliJ plugin)
-To use it in VS Code, install the [https://marketplace.visualstudio.com/items?itemName=richardwillis.vscode-spotless-gradle ](VS Code extension)
-To use it from the command line, run `mvn spotless:apply`
+   ```
+   mvn -f flow-server/pom.xml install -Dmaven.test.skip=true
+   ```
 
-## Useful links
+3. In this project:
 
-- Read the documentation at [vaadin.com/docs](https://vaadin.com/docs).
-- Follow the tutorials at [vaadin.com/tutorials](https://vaadin.com/tutorials).
-- Watch training videos and get certified at [vaadin.com/learn/training](https://vaadin.com/learn/training).
-- Create new projects at [start.vaadin.com](https://start.vaadin.com/).
-- Search UI components and their usage examples at [vaadin.com/components](https://vaadin.com/components).
-- View use case applications that demonstrate Vaadin capabilities at [vaadin.com/examples-and-demos](https://vaadin.com/examples-and-demos).
-- Discover Vaadin's set of CSS utility classes that enable building any UI without custom CSS in the [docs](https://vaadin.com/docs/latest/ds/foundation/utility-classes). 
-- Find a collection of solutions to common use cases in [Vaadin Cookbook](https://cookbook.vaadin.com/).
-- Find Add-ons at [vaadin.com/directory](https://vaadin.com/directory).
-- Ask questions on [Stack Overflow](https://stackoverflow.com/questions/tagged/vaadin) or join our [Discord channel](https://discord.gg/MYFq5RTbBn).
-- Report issues, create pull requests in [GitHub](https://github.com/vaadin/platform).
+   ```
+   mvn clean verify -Pit -Dflow-server.version=25.4.1-pr-28136
+   ```
