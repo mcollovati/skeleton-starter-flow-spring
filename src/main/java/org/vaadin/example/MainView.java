@@ -32,6 +32,7 @@ public class MainView extends VerticalLayout {
      *            The message service. Automatically injected Spring managed bean.
      */
     public MainView(GreetService service) {
+        setId("main-view");
 
         // Use TextField for standard text input
         TextField textField = new TextField("Your name");
